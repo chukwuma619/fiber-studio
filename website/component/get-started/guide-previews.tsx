@@ -232,12 +232,12 @@ export function GuideOpenChannelPreview() {
   return (
     <DialogShell
       title="Open channel"
-      description="Open a public channel with a connected saved peer. Choose CKB or a whitelisted UDT."
+      description="Open a public channel with a connected peer. Choose CKB or a whitelisted UDT."
       primaryAction="Open channel"
     >
       <Field
         label="Connected peer"
-        hint="Only connected saved peers are listed. Multiple channels can share the same peer connection."
+        hint="Connected peers are listed. Multiple channels can share the same peer connection."
       >
         <FakeInput mono>{DEMO_PEER}</FakeInput>
       </Field>

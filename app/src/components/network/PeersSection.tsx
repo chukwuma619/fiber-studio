@@ -326,7 +326,7 @@ export function PeersSection({
       {isEmpty ? (
         <HomeEmptyState
           title="No peers yet"
-          description="Add at least one saved peer during setup or from the button above. You need a saved peer to open channels."
+          description="Add at least one saved peer during setup or from the button above. You can open a channel with any peer you are connected to."
           actionLabel="Add saved peer"
           onAction={onAddPeer}
         />

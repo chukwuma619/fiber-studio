@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use tauri::State;
 
 use crate::fnn::assets::{self, AssetView};
+use crate::fnn::bootnodes;
 use crate::fnn::channel::{
     self, count_active_channels, count_pending_channels, has_active_or_pending_channel_to_peer,
     min_funding_ckb_for_open, min_funding_ckb_for_peer, required_wallet_ckb_for_open,
@@ -404,6 +405,25 @@ pub async fn get_channels_page(state: State<'_, AppState>) -> Result<ChannelsPag
         }
         candidate_peers.push(peer.clone());
     }
+    // Peers already on the live session can be opened with even when they are
+    // not saved. Bootnodes stay discovery-only.
+    if let Some(network) = network_str {
+        for peer in &peers {
+            if candidate_peers
+                .iter()
+                .any(|entry| peer_connect::pubkeys_equal(&entry.pubkey, &peer.pubkey))
+            {
+                continue;
+            }
+            if bootnodes::is_bootnode_peer(network, &peer.address) {
+                continue;
+            }
+            candidate_peers.push(studio::SavedPeer {
+                pubkey: peer.pubkey.clone(),
+                multiaddr: peer.address.clone(),
+            });
+        }
+    }
 
     let graph_v2 = graph_channel_v2_by_pubkey(
         &candidate_peers
@@ -516,8 +536,27 @@ pub async fn open_channel(
         _ => None,
     };
     let lsp_peer = service_multiaddr.is_some();
-    if !studio_metadata.has_saved_peer(pubkey) && !is_official_relay && !lsp_peer {
-        return Err("Channel opens are limited to official relays and saved peers.".to_string());
+    let connected_peers = rpc::fetch_list_peers()
+        .await
+        .map_err(|error| error.to_string())?;
+    let connected_address = connected_peers.iter().find_map(|peer| {
+        if !peer_connect::pubkeys_equal(&peer.pubkey, pubkey) {
+            return None;
+        }
+        if bootnodes::is_bootnode_peer(&studio_metadata.network, &peer.address) {
+            return None;
+        }
+        Some(peer.address.clone())
+    });
+    if !studio_metadata.has_saved_peer(pubkey)
+        && !is_official_relay
+        && !lsp_peer
+        && connected_address.is_none()
+    {
+        return Err(
+            "Open a channel with a peer you are connected to, an official relay, or a saved peer."
+                .to_string(),
+        );
     }
 
     let node_info = rpc::fetch_node_info()
@@ -565,6 +604,7 @@ pub async fn open_channel(
                 .and_then(|relay| relay.multiaddr)
         })
         .or(service_multiaddr)
+        .or(connected_address)
         .unwrap_or_default();
 
     let connect_status = peer_connect::ensure_peer_connected(pubkey, &saved_multiaddr)

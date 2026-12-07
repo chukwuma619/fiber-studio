@@ -87,7 +87,7 @@ function describeFunding({
     return "Connect to a public hub on the Network page first, then add funds."
   }
   if (noConnectedPeers) {
-    return "None of your saved peers are connected. Connect a public hub first, then add funds."
+    return "None of your peers are connected. Connect a peer on the Network page first, then add funds."
   }
   if (provider !== null && provider.mode === "lsp") {
     return `Fiber connects to ${provider.label} automatically. This moves ${symbol} from your wallet so you can send. ${provider.label} funds a channel when you receive.`
@@ -268,7 +268,7 @@ export function OpenChannelDialog({
 
   async function handleSubmit() {
     if (!selectedPubkey) {
-      setValidationError("Select a connected saved peer to open a channel with.")
+      setValidationError("Select a connected peer to open a channel with.")
       return
     }
 
@@ -377,21 +377,15 @@ export function OpenChannelDialog({
           <Field>
             <Label>{usingProvider ? "Connection" : "Connected peer"}</Label>
             {lspMode && activeProvider ? (
-              <div className="space-y-1">
-                <Text className="text-sm text-zinc-950 dark:text-white">
-                  {activeProvider.label}
-                </Text>
-                <Description>
-                  Fiber keeps this connection up. You do not pick a peer.
-                </Description>
-              </div>
-            ) : activeProvider && providerPeer ? (
               <div className="space-y-2">
                 <Text className="text-sm text-zinc-950 dark:text-white">
                   {activeProvider.label}
                 </Text>
+                <Description>
+                  Fiber keeps this connection up.
+                </Description>
                 {connectedPeers.some(
-                  (peer) => peer.pubkey !== providerPeer.pubkey,
+                  (peer) => !pubkeysEqual(peer.pubkey, activeProvider.pubkey),
                 ) ? (
                   <button
                     type="button"
@@ -399,18 +393,36 @@ export function OpenChannelDialog({
                     onClick={() => setChooseOtherHub(true)}
                     disabled={isActing}
                   >
-                    Use a different hub
+                    Open with another connected peer
+                  </button>
+                ) : null}
+              </div>
+            ) : activeProvider && providerPeer ? (
+              <div className="space-y-2">
+                <Text className="text-sm text-zinc-950 dark:text-white">
+                  {activeProvider.label}
+                </Text>
+                {connectedPeers.some(
+                  (peer) => !pubkeysEqual(peer.pubkey, providerPeer.pubkey),
+                ) ? (
+                  <button
+                    type="button"
+                    className="text-xs font-medium text-zinc-600 underline decoration-zinc-400 underline-offset-2 hover:text-zinc-950 dark:text-zinc-300 dark:hover:text-white"
+                    onClick={() => setChooseOtherHub(true)}
+                    disabled={isActing}
+                  >
+                    Open with another connected peer
                   </button>
                 ) : null}
               </div>
             ) : noSavedPeers ? (
               <Text className="text-sm text-zinc-500 dark:text-zinc-400">
-                No saved peers configured.
+                No peers available. Connect a peer on the Network page first.
               </Text>
             ) : noConnectedPeers ? (
               <Text className="text-sm text-zinc-500 dark:text-zinc-400">
-                No connected saved peers. Connect a peer on the Network page,
-                then try again.
+                No connected peers. Connect a peer on the Network page, then
+                try again.
               </Text>
             ) : (
               <Select
