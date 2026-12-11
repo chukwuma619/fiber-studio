@@ -1,5 +1,5 @@
 /**
- * Build fnn from a local Fiber checkout and install the Tauri sidecar.
+ * Compile fnn from a local Fiber checkout. Releases and CI use `bun run fetch-fnn`.
  *
  *   bun run build-fnn
  *   bun run build-fnn -- --source /path/to/fiber
@@ -7,7 +7,6 @@
 
 import { execSync } from "node:child_process"
 import { join } from "node:path"
-import { readFnnSource } from "./fnn-source"
 
 function sourcePath(): string {
   const flag = process.argv.indexOf("--source")
@@ -22,14 +21,6 @@ function sourcePath(): string {
 
 function main(): void {
   const source = sourcePath()
-  const pin = readFnnSource()
-  const sha = execSync("git rev-parse HEAD", { cwd: source, encoding: "utf8" }).trim()
-  if (sha !== pin.sha) {
-    console.warn(
-      `Local Fiber is ${sha}. Releases pin ${pin.ref} at ${pin.sha}. Building this checkout.`,
-    )
-  }
-
   const script = process.platform === "win32" ? "build-fnn-sidecar.ps1" : "build-fnn-sidecar.sh"
   const command =
     process.platform === "win32"

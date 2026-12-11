@@ -20,6 +20,7 @@ use super::peer_connect::{DialKind, DialTarget, PeerDial};
 use super::rpc::{self, NodeInfo, RpcError};
 use super::spawn;
 use super::studio;
+use super::FNN_VERSION;
 
 pub const MAX_LOG_LINES: usize = 500;
 const AUTOCONNECT_RETRY_AFTER_FAILURE: Duration = Duration::from_secs(30);
@@ -409,10 +410,9 @@ impl FnnManager {
                         "failed to reset legacy store: {err}"
                     ))));
                 }
-                prelude_logs.push(
-                    "Set aside the previous channel database so Fiber 0.10.1 can start."
-                        .to_string(),
-                );
+                prelude_logs.push(format!(
+                    "Set aside the previous channel database so Fiber {FNN_VERSION} can start."
+                ));
             }
 
             if let Err(err) = studio::update_studio_metadata(&data_directory, |metadata| {

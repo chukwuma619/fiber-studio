@@ -54,13 +54,11 @@ After install, updates are in **Settings → Updates**.
 git clone https://github.com/chukwuma619/fiber-studio.git
 cd fiber-studio/app
 bun install
-bun run build-fnn    # JIT fnn from the sibling fiber repo; required once
+bun run fetch-fnn   # official fnn from nervosnetwork/fiber; required once
 bun run tauri dev
 ```
 
-`build-fnn` compiles the sibling `fiber` checkout (`feat/jit-channel`) and installs `fnn` into `app/src-tauri/binaries/` (gitignored). Releases use the commit in `app/scripts/fnn-source.env`. Targets: `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`, `x86_64-pc-windows-msvc`.
-
-`bun run fetch-fnn` downloads official `fnn` v0.10.1, which does not include JIT.
+`fetch-fnn` downloads official Fiber `v0.10.1` from nervosnetwork/fiber and installs it into `app/src-tauri/binaries/` (gitignored). The version is `FNN_VERSION` in `app/src/lib/fnn/types.ts` and `app/src-tauri/src/fnn/mod.rs`. Targets: `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`, `x86_64-pc-windows-msvc`.
 
 From `app/`:
 

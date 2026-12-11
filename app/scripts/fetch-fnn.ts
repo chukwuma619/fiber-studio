@@ -1,6 +1,7 @@
 /**
  * Download official fnn release binaries for Tauri sidecar bundling.
- * Releases use `bun run build-fnn` until JIT is in an official Fiber release.
+ * The version is FNN_VERSION in src/lib/fnn/types.ts, which must match
+ * src-tauri/src/fnn/mod.rs. Assets come from nervosnetwork/fiber releases.
  *
  * Usage:
  *   bun run fetch-fnn           # current host only
@@ -15,15 +16,15 @@ import {
   createWriteStream,
   existsSync,
   mkdirSync,
+  readFileSync,
   renameSync,
   rmSync,
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { pipeline } from "node:stream/promises"
-import { readFnnSource } from "./fnn-source"
+import { FNN_VERSION } from "../src/lib/fnn/types"
 
-const FNN_VERSION = readFnnSource().version
 const RELEASE_BASE = `https://github.com/nervosnetwork/fiber/releases/download/v${FNN_VERSION}`
 const BINARIES_DIR = join(import.meta.dirname, "..", "src-tauri", "binaries")
 
@@ -144,7 +145,21 @@ function parseTripleArg(): string | null {
   return process.argv[flagIndex + 1]
 }
 
+function assertRustVersionMatches(): void {
+  const rust = readFileSync(
+    join(import.meta.dirname, "..", "src-tauri", "src", "fnn", "mod.rs"),
+    "utf8",
+  )
+  const match = rust.match(/pub const FNN_VERSION: &str = "([^"]+)";/)
+  if (match?.[1] !== FNN_VERSION) {
+    throw new Error(
+      `FNN_VERSION is "${FNN_VERSION}" in src/lib/fnn/types.ts and "${match?.[1] ?? "missing"}" in src-tauri/src/fnn/mod.rs. Keep them the same.`,
+    )
+  }
+}
+
 async function main(): Promise<void> {
+  assertRustVersionMatches()
   const fetchAll = process.argv.includes("--all")
   const explicitTriple = parseTripleArg()
   const targets = fetchAll

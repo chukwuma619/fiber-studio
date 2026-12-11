@@ -41,6 +41,7 @@ mod tests {
         assert!(version_less_than("0.9.1", "0.10.0"));
         assert!(version_at_least("0.10.0", "0.10.0"));
         assert!(version_at_least("0.10.1", "0.10.0"));
+        assert!(version_at_least("0.11.0-rc2", "0.10.1"));
         assert!(!version_less_than("0.10.0", "0.9.1"));
         assert!(version_at_least(
             "Fiber v0.10.0 (d6868d1 2026-11-13)",

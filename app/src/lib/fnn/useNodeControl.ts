@@ -5,7 +5,7 @@ import { loadSetupConfig, getSetupComplete } from "../setup/storage"
 import { getErrorMessage, parseMigrationRequiredError } from "./errors"
 import { getNodeStatus, migrateLegacyDataDirectory, startNode, stopNode } from "./invoke"
 import { isNodeRunning } from "./status"
-import type { NodeStatusResponse, NodeStatusState } from "./types"
+import { FNN_VERSION, type NodeStatusResponse, type NodeStatusState } from "./types"
 
 type MigrationDialogState = {
   message: string
@@ -104,7 +104,7 @@ export function useNodeControl(pollIntervalMs = 5000) {
     }
     setMigrationDialog({
       message:
-        "Database migration required for Fiber 0.10.1. Channel V2 channels stay open.",
+        `Database migration required for Fiber ${FNN_VERSION}. Channel V2 channels stay open.`,
       hasBreakingChange: true,
       isLegacyChannelBlock: false,
       dataDirectory,

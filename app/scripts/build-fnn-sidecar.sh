@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Build fnn from a Fiber checkout that has JIT channels and install the Tauri sidecar.
-# Local: `bun run build-fnn` (sibling fiber repo). CI sets FIBER_SRC and FNN_TRIPLE.
+# Build fnn from a Fiber checkout and install the Tauri sidecar.
+# Local: `bun run build-fnn` (sibling fiber repo). CI downloads the official release instead.
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -22,8 +22,8 @@ if [[ "$host_triple" != "$fnn_triple" ]]; then
   exit 1
 fi
 
-if [[ ! -f "$fiber_src/crates/fiber-lib/src/fiber/jit.rs" ]]; then
-  echo "No JIT support in $fiber_src (missing jit.rs). Check out feat/jit-channel." >&2
+if [[ ! -f "$fiber_src/crates/fiber-bin/Cargo.toml" ]]; then
+  echo "No Fiber checkout at $fiber_src." >&2
   exit 1
 fi
 

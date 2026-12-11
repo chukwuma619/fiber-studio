@@ -1,4 +1,4 @@
-# Build the Windows fnn sidecar. Static OpenSSL, crt-static, same as Fiber's release build.
+# Build the Windows fnn sidecar from a Fiber checkout. Static OpenSSL, crt-static, same as Fiber's release build.
 $ErrorActionPreference = "Stop"
 
 $studioRoot = Resolve-Path (Join-Path $PSScriptRoot "..\..")
@@ -16,9 +16,9 @@ if ($fnnTriple -ne "x86_64-pc-windows-msvc") {
   throw "build-fnn-sidecar.ps1 only builds x86_64-pc-windows-msvc (got $fnnTriple)"
 }
 
-$jit = Join-Path $fiberSrc "crates\fiber-lib\src\fiber\jit.rs"
-if (-not (Test-Path $jit)) {
-  throw "No JIT support in $fiberSrc (missing jit.rs). Check out feat/jit-channel."
+$fiberManifest = Join-Path $fiberSrc "crates\fiber-bin\Cargo.toml"
+if (-not (Test-Path $fiberManifest)) {
+  throw "No Fiber checkout at $fiberSrc."
 }
 
 if (-not (Get-Command scoop -ErrorAction SilentlyContinue)) {

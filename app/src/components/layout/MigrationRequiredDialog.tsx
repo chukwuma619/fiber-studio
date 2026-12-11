@@ -1,3 +1,4 @@
+import { FNN_VERSION } from "../../lib/fnn/types"
 import { Button } from "../ui/button"
 import {
   Dialog,
@@ -31,7 +32,7 @@ export function MigrationRequiredDialog({
 }: MigrationRequiredDialogProps) {
   let confirmLabel = "Back up and migrate"
   if (isLegacyChannelBlock) {
-    confirmLabel = "Back up and start 0.10.1"
+    confirmLabel = `Back up and start ${FNN_VERSION}`
   }
   if (isActing) {
     confirmLabel = isLegacyChannelBlock ? "Backing up & starting…" : "Migrating…"
@@ -41,13 +42,13 @@ export function MigrationRequiredDialog({
     <Dialog open={open} onClose={isActing ? () => {} : onClose} size="lg">
       <DialogTitle>
         {isLegacyChannelBlock
-          ? "Fiber 0.10.1 could not open this database"
-          : "Upgrade database for Fiber 0.10.1"}
+          ? `Fiber ${FNN_VERSION} could not open this database`
+          : `Upgrade database for Fiber ${FNN_VERSION}`}
       </DialogTitle>
       <DialogDescription>
         {isLegacyChannelBlock
           ? "Fiber refused the in-place upgrade and left your database unchanged."
-          : "Fiber 0.10.1 upgrades your existing database in place, then the node can start."}
+          : `Fiber ${FNN_VERSION} upgrades your existing database in place, then the node can start.`}
       </DialogDescription>
       <DialogBody>
         <div className="space-y-4">
@@ -60,7 +61,7 @@ export function MigrationRequiredDialog({
                 Unfinished V1 channels are not safely closed, so Fiber will not
                 migrate this store. Fiber Studio will back up the whole data
                 directory, set that channel database aside, and start a new
-                Channel V2 database so 0.10.1 can run.
+                Channel V2 database so {FNN_VERSION} can run.
               </p>
               <p className="leading-relaxed text-amber-800/90 dark:text-amber-300/80">
                 Your keys, CKB address, configuration, and on-chain funds stay
