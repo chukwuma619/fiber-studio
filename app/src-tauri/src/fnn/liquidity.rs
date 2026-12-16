@@ -254,14 +254,7 @@ mod tests {
 
     #[test]
     fn hub_mode_clears_receiver_keys_on_an_existing_directory() {
-        let dir = std::env::temp_dir().join(format!(
-            "fiber-studio-liquidity-{}",
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        fs::create_dir_all(&dir).unwrap();
+        let dir = crate::fnn::unique_temp_dir("fiber-studio-liquidity");
         fs::write(
             dir.join("config.yml"),
             "fiber:\n  listening_addr: \"/ip4/0.0.0.0/tcp/8228\"\n  jit_lsp_pubkey: \"02cc\"\n  jit_max_amount: 1\n  jit_service_enabled: true\n",
@@ -282,14 +275,7 @@ mod tests {
 
     #[test]
     fn lsp_mode_writes_receiver_keys_for_the_given_service() {
-        let dir = std::env::temp_dir().join(format!(
-            "fiber-studio-liquidity-lsp-{}",
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        fs::create_dir_all(&dir).unwrap();
+        let dir = crate::fnn::unique_temp_dir("fiber-studio-liquidity-lsp");
         fs::write(
             dir.join("config.yml"),
             "fiber:\n  listening_addr: \"/ip4/0.0.0.0/tcp/8228\"\n",

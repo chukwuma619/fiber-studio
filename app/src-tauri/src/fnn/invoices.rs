@@ -89,18 +89,9 @@ pub fn new_stored_invoice(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::env;
 
     fn temp_dir() -> std::path::PathBuf {
-        let dir = env::temp_dir().join(format!(
-            "fiber-studio-invoices-{}",
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        fs::create_dir_all(&dir).unwrap();
-        dir
+        crate::fnn::unique_temp_dir("fiber-studio-invoices")
     }
 
     fn sample_invoice(payment_hash: &str) -> StoredInvoice {
