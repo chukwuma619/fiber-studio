@@ -9,13 +9,13 @@ usage() {
   cat <<'EOF'
 Usage: fetch-fiber-ffi.sh [--ios | --all]
 
-Downloads prebuilt fiber-ffi libraries from the pinned GitHub Actions run
-defined in mobile/fiber-ffi.pin.
+Downloads prebuilt fiber-ffi libraries from the pinned GitHub release
+defined in mobile/fiber-ffi.pin and verifies their SHA-256 checksums.
 
 Options:
   (default)  Fetch Android arm64-v8a library and header
   --ios      Fetch iOS device + simulator dylibs and headers
-  --all      Fetch both Android and iOS artifacts
+  --all      Fetch both Android and iOS release assets
   -h, --help Show this help
 EOF
 }
@@ -52,8 +52,11 @@ if [ ! -f "$PIN_FILE" ]; then
 fi
 
 repo=""
+tag=""
 sha=""
-run_id=""
+android_arm64_v8a_sha256=""
+ios_arm64_sha256=""
+ios_sim_arm64_sha256=""
 
 while IFS='=' read -r key value || [ -n "$key" ]; do
   key="${key#"${key%%[![:space:]]*}"}"
@@ -65,8 +68,11 @@ while IFS='=' read -r key value || [ -n "$key" ]; do
   value="${value%"${value##*[![:space:]]}"}"
   case "$key" in
     repo) repo="$value" ;;
+    tag) tag="$value" ;;
     sha) sha="$value" ;;
-    run_id) run_id="$value" ;;
+    android_arm64_v8a_sha256) android_arm64_v8a_sha256="$value" ;;
+    ios_arm64_sha256) ios_arm64_sha256="$value" ;;
+    ios_sim_arm64_sha256) ios_sim_arm64_sha256="$value" ;;
     *)
       echo "error: unknown key '$key' in $PIN_FILE" >&2
       exit 1
@@ -74,46 +80,61 @@ while IFS='=' read -r key value || [ -n "$key" ]; do
   esac
 done < "$PIN_FILE"
 
-if [ -z "$repo" ] || [ -z "$sha" ] || [ -z "$run_id" ]; then
-  echo "error: $PIN_FILE must define repo, sha, and run_id" >&2
+if [ -z "$repo" ] || [ -z "$tag" ] || [ -z "$sha" ]; then
+  echo "error: $PIN_FILE must define repo, tag, and sha" >&2
   exit 1
 fi
 
-if ! command -v gh >/dev/null 2>&1; then
-  echo "error: GitHub CLI (gh) is required. Install it and run 'gh auth login'." >&2
+if ! command -v curl >/dev/null 2>&1; then
+  echo "error: curl is required" >&2
   exit 1
 fi
+
+compute_sha256() {
+  local file="$1"
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$file" | awk '{print $1}'
+  elif command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 "$file" | awk '{print $1}'
+  else
+    echo "error: sha256sum or shasum is required for checksum verification" >&2
+    exit 1
+  fi
+}
+
+download_and_verify() {
+  local asset_name="$1"
+  local expected_sha256="$2"
+  local dest_file="$3"
+
+  if [ -z "$expected_sha256" ]; then
+    echo "error: missing SHA-256 pin for ${asset_name} in $PIN_FILE" >&2
+    exit 1
+  fi
+
+  local url="https://github.com/${repo}/releases/download/${tag}/${asset_name}"
+  echo "Downloading ${url}..."
+  curl -fsSL "$url" -o "$dest_file"
+
+  local actual_sha256
+  actual_sha256="$(compute_sha256 "$dest_file")"
+  if [ "$actual_sha256" != "$expected_sha256" ]; then
+    echo "error: SHA-256 mismatch for ${asset_name}: expected ${expected_sha256}, got ${actual_sha256}" >&2
+    exit 1
+  fi
+}
 
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
 fetch_android() {
-  local dl_dir="${TMP_DIR}/android"
+  local asset="fiber-ffi-${tag}-android-arm64-v8a.tar.gz"
+  local tar_path="${TMP_DIR}/${asset}"
   local extract_dir="${TMP_DIR}/android-extracted"
-  local expected_tar="fiber-ffi-${sha}-android-arm64-v8a.tar.gz"
 
-  mkdir -p "$dl_dir" "$extract_dir"
-  echo "Downloading fiber-ffi-android-arm64-v8a from ${repo} run ${run_id}..."
-  gh run download "$run_id" -R "$repo" -n fiber-ffi-android-arm64-v8a -D "$dl_dir"
-
-  local tarballs=("$dl_dir"/*.tar.gz)
-  if [ ! -e "${tarballs[0]}" ]; then
-    echo "error: no tarball found in fiber-ffi-android-arm64-v8a artifact" >&2
-    exit 1
-  fi
-  if [ "${#tarballs[@]}" -ne 1 ]; then
-    echo "error: expected 1 tarball in fiber-ffi-android-arm64-v8a, found ${#tarballs[@]}" >&2
-    exit 1
-  fi
-
-  local actual_name
-  actual_name="$(basename -- "${tarballs[0]}")"
-  if [ "$actual_name" != "$expected_tar" ]; then
-    echo "error: SHA mismatch in artifact tarball name: expected '${expected_tar}', got '${actual_name}'" >&2
-    exit 1
-  fi
-
-  tar -xzf "${tarballs[0]}" -C "$extract_dir"
+  mkdir -p "$extract_dir"
+  download_and_verify "$asset" "$android_arm64_v8a_sha256" "$tar_path"
+  tar -xzf "$tar_path" -C "$extract_dir"
 
   local src_so="${extract_dir}/android-arm64-v8a/libfiber_ffi.so"
   local src_hdr="${extract_dir}/android-arm64-v8a/include/fiber_ffi.h"
@@ -127,33 +148,21 @@ fetch_android() {
   mkdir -p "$dst_jni" "$dst_inc"
   cp "$src_so" "${dst_jni}/libfiber_ffi.so"
   cp "$src_hdr" "${dst_inc}/fiber_ffi.h"
-  echo "Installed Android libfiber_ffi.so and fiber_ffi.h for sha ${sha}"
+  echo "Installed Android libfiber_ffi.so and fiber_ffi.h (${tag} @ ${sha})"
 }
 
 fetch_ios() {
-  local dl_dir="${TMP_DIR}/ios"
+  local dev_asset="fiber-ffi-${tag}-ios-arm64.tar.gz"
+  local sim_asset="fiber-ffi-${tag}-ios-sim-arm64.tar.gz"
+  local dev_tar="${TMP_DIR}/${dev_asset}"
+  local sim_tar="${TMP_DIR}/${sim_asset}"
   local extract_dir="${TMP_DIR}/ios-extracted"
-  local expected_dev="fiber-ffi-${sha}-ios-arm64.tar.gz"
-  local expected_sim="fiber-ffi-${sha}-ios-sim-arm64.tar.gz"
 
-  mkdir -p "$dl_dir" "$extract_dir"
-  echo "Downloading fiber-ffi-ios from ${repo} run ${run_id}..."
-  gh run download "$run_id" -R "$repo" -n fiber-ffi-ios -D "$dl_dir"
-
-  local tarballs=("$dl_dir"/*.tar.gz)
-  if [ ! -e "${tarballs[0]}" ] || [ "${#tarballs[@]}" -ne 2 ]; then
-    echo "error: expected 2 tarballs in fiber-ffi-ios artifact" >&2
-    exit 1
-  fi
-
-  if [ ! -f "${dl_dir}/${expected_dev}" ] || [ ! -f "${dl_dir}/${expected_sim}" ]; then
-    echo "error: SHA mismatch in iOS artifact tarballs: expected '${expected_dev}' and '${expected_sim}'" >&2
-    ls -1 "$dl_dir" >&2
-    exit 1
-  fi
-
-  tar -xzf "${dl_dir}/${expected_dev}" -C "$extract_dir"
-  tar -xzf "${dl_dir}/${expected_sim}" -C "$extract_dir"
+  mkdir -p "$extract_dir"
+  download_and_verify "$dev_asset" "$ios_arm64_sha256" "$dev_tar"
+  download_and_verify "$sim_asset" "$ios_sim_arm64_sha256" "$sim_tar"
+  tar -xzf "$dev_tar" -C "$extract_dir"
+  tar -xzf "$sim_tar" -C "$extract_dir"
 
   local dev_dylib="${extract_dir}/ios-arm64/libfiber_ffi.dylib"
   local dev_hdr="${extract_dir}/ios-arm64/include/fiber_ffi.h"
@@ -180,7 +189,7 @@ fetch_ios() {
   cp "$sim_dylib" "${dst_sim}/libfiber_ffi.dylib"
   cp "$sim_hdr" "${dst_sim}/include/fiber_ffi.h"
   cp "$dev_hdr" "${dst_app}/fiber_ffi.h"
-  echo "Installed iOS dylibs and fiber_ffi.h for sha ${sha}"
+  echo "Installed iOS dylibs and fiber_ffi.h (${tag} @ ${sha})"
 }
 
 if [ "$FETCH_ANDROID" -eq 1 ]; then

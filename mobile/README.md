@@ -9,17 +9,14 @@ Prebuilt native libraries come from [`chukwuma619/fiber-ffi`](https://github.com
 
 ## Pinning & Fetching Libraries
 
-`mobile/fiber-ffi.pin` pins the exact upstream `fiber-ffi` commit and CI run:
+`mobile/fiber-ffi.pin` pins the exact `fiber-ffi` GitHub release, source commit, and archive SHA-256 checksums:
 
 - `repo`: GitHub repository (`chukwuma619/fiber-ffi`)
-- `sha`: full 40-character git commit SHA on `master`
-- `run_id`: successful `CI` workflow run ID for that commit
+- `tag`: release tag (`v0.0.1`)
+- `sha`: full 40-character git commit SHA tagged by that release (`50512020ded5917cd7c7a6e53ab84e34adb75bd9`)
+- `android_arm64_v8a_sha256`, `ios_arm64_sha256`, `ios_sim_arm64_sha256`: expected SHA-256 digests of the release tarballs
 
-The fetch script downloads the pinned GitHub Actions artifacts, verifies that the tarball filenames match the pinned `sha`, and installs the binaries and `fiber_ffi.h` into gitignored paths.
-
-### Prerequisites
-
-- GitHub CLI (`gh`), authenticated locally with `gh auth login`
+The fetch script downloads the public release tarballs over HTTPS with `curl`, verifies each tarball against its pinned SHA-256 digest, and installs the binaries and `fiber_ffi.h` into gitignored paths. No GitHub login or repository secrets are required.
 
 ### Fetch Android (`arm64-v8a`)
 
@@ -72,12 +69,6 @@ xcodebuild \
   CODE_SIGNING_ALLOWED=NO \
   build
 ```
-
-## Artifact & CI Limits
-
-- GitHub Actions artifacts expire after 90 days by default.
-- Downloading artifacts requires authentication: locally via `gh auth login`, and in CI via a token with `Actions: read` on `chukwuma619/fiber-ffi` (configured as repository secret `FIBER_FFI_ACTIONS_TOKEN`).
-- The long-term fix once artifacts age out is to publish a pinned `fiber-ffi` prerelease from a tagged commit.
 
 ## Release Safety (Mobile vs Desktop)
 
