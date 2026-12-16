@@ -2,7 +2,7 @@
 
 Native mobile clients for Fiber Studio:
 
-- `android/` — Kotlin + Gradle Kotlin DSL app (`com.ebube.fiberstudio`, `arm64-v8a`, minSdk 23)
+- `android/` — Kotlin + Gradle Kotlin DSL app (`com.ebube.fiberstudio`, `arm64-v8a`, `minSdk 24`, `compileSdk 37`; `androidx.core:core-ktx:1.20.0` requires `minSdk >= 24` and `compileSdk >= 37`, while `libfiber_ffi.so` itself targets API 23+)
 - `ios/` — Swift + Xcode app (`com.ebube.fiberstudio`, iOS 15.0+)
 
 Prebuilt native libraries come from [`chukwuma619/fiber-ffi`](https://github.com/chukwuma619/fiber-ffi). The Rust code stays in `fiber-ffi`; it is not vendored or submoduled here.

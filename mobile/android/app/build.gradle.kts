@@ -4,11 +4,11 @@ plugins {
 
 android {
     namespace = "com.ebube.fiberstudio"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.ebube.fiberstudio"
-        minSdk = 23
+        minSdk = 24
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
