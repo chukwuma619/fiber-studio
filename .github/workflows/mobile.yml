@@ -1,0 +1,86 @@
+name: mobile
+
+on:
+  push:
+    branches: [main]
+    paths: ["mobile/**", ".github/workflows/mobile.yml"]
+  pull_request:
+    branches: [main]
+    paths: ["mobile/**", ".github/workflows/mobile.yml"]
+
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Verify FIBER_FFI_ACTIONS_TOKEN secret
+        env:
+          FIBER_FFI_ACTIONS_TOKEN: ${{ secrets.FIBER_FFI_ACTIONS_TOKEN }}
+        run: |
+          if [ -z "$FIBER_FFI_ACTIONS_TOKEN" ]; then
+            echo "::error::FIBER_FFI_ACTIONS_TOKEN is not set. Add a token with Actions: read on chukwuma619/fiber-ffi."
+            exit 1
+          fi
+
+      - name: Fetch pinned fiber-ffi Android binary
+        env:
+          GH_TOKEN: ${{ secrets.FIBER_FFI_ACTIONS_TOKEN }}
+        run: ./mobile/scripts/fetch-fiber-ffi.sh
+
+      - name: Build Android debug APK
+        working-directory: mobile/android
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Verify APK contains arm64-v8a native libraries
+        working-directory: mobile/android
+        run: |
+          apk="app/build/outputs/apk/debug/app-debug.apk"
+          test -f "$apk"
+          entries="$(unzip -l "$apk")"
+          echo "$entries"
+          echo "$entries" | grep -Fq 'lib/arm64-v8a/libfiber_ffi.so'
+          echo "$entries" | grep -Fq 'lib/arm64-v8a/libfiber_bridge.so'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fiber-studio-android-debug-apk
+          path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+  ios:
+    runs-on: macos-15
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Verify FIBER_FFI_ACTIONS_TOKEN secret
+        env:
+          FIBER_FFI_ACTIONS_TOKEN: ${{ secrets.FIBER_FFI_ACTIONS_TOKEN }}
+        run: |
+          if [ -z "$FIBER_FFI_ACTIONS_TOKEN" ]; then
+            echo "::error::FIBER_FFI_ACTIONS_TOKEN is not set. Add a token with Actions: read on chukwuma619/fiber-ffi."
+            exit 1
+          fi
+
+      - name: Fetch pinned fiber-ffi iOS binaries
+        env:
+          GH_TOKEN: ${{ secrets.FIBER_FFI_ACTIONS_TOKEN }}
+        run: ./mobile/scripts/fetch-fiber-ffi.sh --ios
+
+      - name: Build iOS simulator app (arm64)
+        working-directory: mobile/ios
+        run: |
+          xcodebuild \
+            -project FiberStudio.xcodeproj \
+            -scheme FiberStudio \
+            -sdk iphonesimulator \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            build

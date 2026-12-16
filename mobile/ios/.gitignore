@@ -1,0 +1,8 @@
+.DS_Store
+build/
+FiberStudio/Libs/iphoneos/
+FiberStudio/Libs/iphonesimulator/
+FiberStudio/fiber_ffi.h
+*.dylib
+xcuserdata/
+*.xcuserstate

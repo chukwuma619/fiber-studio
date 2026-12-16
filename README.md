@@ -11,6 +11,7 @@ Site: [getfiberstudio.com](https://www.getfiberstudio.com/).
 | Path | What |
 |------|------|
 | [`app/`](./app) | Tauri desktop app (UI, Rust shell, bundled `fnn`) |
+| [`mobile/`](./mobile) | Native mobile apps (Android Kotlin, iOS Swift) and `fiber-ffi` pin |
 | [`website/`](./website) | Next.js marketing site |
 | [`.github/workflows/`](./.github/workflows) | CI build and release publish |
 
