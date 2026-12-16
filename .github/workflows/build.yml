@@ -3,8 +3,10 @@ name: build
 on:
   push:
     branches: [main]
+    paths-ignore: ["mobile/**", ".github/workflows/mobile.yml"]
   pull_request:
     branches: [main]
+    paths-ignore: ["mobile/**", ".github/workflows/mobile.yml"]
 
 jobs:
   build-app-frontend:
