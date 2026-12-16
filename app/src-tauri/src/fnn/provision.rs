@@ -133,13 +133,7 @@ mod tests {
     use std::path::Path;
 
     fn temp_dir() -> std::path::PathBuf {
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .expect("time")
-            .as_nanos();
-        let dir = std::env::temp_dir().join(format!("fiber-studio-provision-{nanos}"));
-        fs::create_dir_all(&dir).expect("mkdir");
-        dir
+        crate::fnn::unique_temp_dir("fiber-studio-provision")
     }
 
     fn request(dir: &Path, key: Option<&str>, custom_pubkey: &str) -> ProvisionRequest {

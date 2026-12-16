@@ -363,16 +363,9 @@ pub fn set_jit_receiver(
 mod tests {
     use super::*;
     use std::fs;
-    use std::time::{SystemTime, UNIX_EPOCH};
 
     fn temp_dir() -> std::path::PathBuf {
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("time")
-            .as_nanos();
-        let dir = std::env::temp_dir().join(format!("fiber-studio-config-write-{nanos}"));
-        fs::create_dir_all(&dir).expect("mkdir");
-        dir
+        crate::fnn::unique_temp_dir("fiber-studio-config-write")
     }
 
     #[test]

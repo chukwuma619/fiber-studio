@@ -65,13 +65,7 @@ mod tests {
     use std::path::PathBuf;
 
     fn temp_dir() -> PathBuf {
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .expect("time")
-            .as_nanos();
-        let dir = std::env::temp_dir().join(format!("fiber-studio-data-dir-{nanos}"));
-        fs::create_dir_all(&dir).expect("mkdir");
-        dir
+        crate::fnn::unique_temp_dir("fiber-studio-data-dir")
     }
 
     #[test]
