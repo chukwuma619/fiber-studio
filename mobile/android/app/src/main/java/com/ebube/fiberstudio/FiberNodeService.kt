@@ -12,10 +12,34 @@ import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executors
 
 class FiberNodeService : Service() {
+    fun interface ActionListener {
+        fun onActionResult(action: String, result: FiberRuntime.NativeResult)
+    }
+
+    private val executor = Executors.newSingleThreadExecutor()
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val notification = buildNotification()
+        val action = intent?.action ?: ACTION_START
+        if (action == ACTION_STOP) {
+            executor.execute {
+                val result = FiberRuntime.stop()
+                notifyActionResult("stop", result)
+                ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
+            return START_NOT_STICKY
+        }
+
+        val notification = buildNotification(
+            when (action) {
+                ACTION_PREPARE -> "Preparing CKB light client"
+                else -> getString(R.string.fiber_service_text)
+            },
+        )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ServiceCompat.startForeground(
                 this,
@@ -26,12 +50,30 @@ class FiberNodeService : Service() {
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
+
+        executor.execute {
+            when (action) {
+                ACTION_PREPARE -> {
+                    val result = FiberRuntime.prepareCkb(this)
+                    notifyActionResult("prepareCkb", result)
+                }
+                ACTION_START -> {
+                    val result = FiberRuntime.start(this)
+                    notifyActionResult("start", result)
+                }
+            }
+        }
         return START_STICKY
+    }
+
+    override fun onDestroy() {
+        executor.shutdownNow()
+        super.onDestroy()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    private fun buildNotification(): Notification {
+    private fun buildNotification(text: String): Notification {
         ensureNotificationChannel()
         val launchIntent = Intent(this, MainActivity::class.java)
         val pendingIntent = PendingIntent.getActivity(
@@ -43,7 +85,7 @@ class FiberNodeService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(getString(R.string.fiber_service_title))
-            .setContentText(getString(R.string.fiber_service_text))
+            .setContentText(text)
             .setContentIntent(pendingIntent)
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
@@ -67,23 +109,50 @@ class FiberNodeService : Service() {
     }
 
     companion object {
+        private const val ACTION_PREPARE = "com.ebube.fiberstudio.action.PREPARE_CKB"
         private const val ACTION_START = "com.ebube.fiberstudio.action.START_FIBER_SERVICE"
+        private const val ACTION_STOP = "com.ebube.fiberstudio.action.STOP_FIBER_SERVICE"
         private const val CHANNEL_ID = "fiber_node"
         private const val NOTIFICATION_ID = 1
 
-        fun ensureStarted(context: Context) {
+        private val actionListeners = CopyOnWriteArrayList<ActionListener>()
+
+        fun addActionListener(listener: ActionListener) {
+            actionListeners.add(listener)
+        }
+
+        fun removeActionListener(listener: ActionListener) {
+            actionListeners.remove(listener)
+        }
+
+        private fun notifyActionResult(action: String, result: FiberRuntime.NativeResult) {
+            for (listener in actionListeners) {
+                listener.onActionResult(action, result)
+            }
+        }
+
+        fun prepareCkb(context: Context) {
+            dispatchForegroundAction(context, ACTION_PREPARE)
+        }
+
+        fun startNode(context: Context) {
+            dispatchForegroundAction(context, ACTION_START)
+        }
+
+        fun stopNode(context: Context) {
             val appContext = context.applicationContext
-            val intent = Intent(appContext, FiberNodeService::class.java).setAction(ACTION_START)
+            val intent = Intent(appContext, FiberNodeService::class.java).setAction(ACTION_STOP)
+            appContext.startService(intent)
+        }
+
+        private fun dispatchForegroundAction(context: Context, action: String) {
+            val appContext = context.applicationContext
+            val intent = Intent(appContext, FiberNodeService::class.java).setAction(action)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 appContext.startForegroundService(intent)
             } else {
                 appContext.startService(intent)
             }
-        }
-
-        fun ensureStopped(context: Context) {
-            val appContext = context.applicationContext
-            appContext.stopService(Intent(appContext, FiberNodeService::class.java))
         }
     }
 }
