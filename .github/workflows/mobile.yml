@@ -22,6 +22,10 @@ jobs:
       - name: Fetch pinned fiber-ffi Android binary
         run: ./mobile/scripts/fetch-fiber-ffi.sh
 
+      - name: Run Android unit tests
+        working-directory: mobile/android
+        run: ./gradlew testDebugUnitTest --no-daemon
+
       - name: Build Android debug APK
         working-directory: mobile/android
         run: ./gradlew assembleDebug --no-daemon

@@ -7,6 +7,20 @@ Native mobile clients for Fiber Studio:
 
 Prebuilt native libraries come from [`chukwuma619/fiber-ffi`](https://github.com/chukwuma619/fiber-ffi). The Rust code stays in `fiber-ffi`; it is not vendored or submoduled here.
 
+## Download & Try It (Android Testnet POC)
+
+Pre-built Android APKs are published as **Pre-releases** under tags starting with `mobile-v*` on [GitHub Releases](https://github.com/chukwuma619/fiber-studio/releases).
+
+> **Testnet POC only** — Do not import mainnet keys or send real funds.
+
+1. Download `fiber-studio-android-<tag>-arm64-v8a.apk` on an `arm64-v8a` Android device (Android 7.0+).
+2. Open the APK and allow **Install unknown apps** if prompted.
+3. Launch **Fiber Studio**:
+   - **Wallet**: Tap **Generate Testnet Key** (or import a 32-byte testnet hex key).
+   - **Config (optional for 0-CKB JIT receive)**: Open **Config & JIT Preset** → **Apply Studio LSP Preset** → **Save Config**, then force-stop and reopen the app.
+   - **Node & Sync**: Tap **Prepare CKB** (~1.5–2.5 min on first cold sync, ~16–20 s on warm restart), then **Start Node**.
+   - **Peers / Receive / Pay**: Open **Peers** → **Connect Studio Testnet LSP**, then create invoices (with QR code) in **Receive** or pay `fibt1…` invoices in **Pay**.
+
 ## Pinning & Fetching Libraries
 
 `mobile/fiber-ffi.pin` pins the exact `fiber-ffi` GitHub release, source commit, and archive SHA-256 checksums:
@@ -74,7 +88,33 @@ xcodebuild \
 
 Both the desktop auto-updater (`app/src-tauri/tauri.conf.json:28-29`) and the website download page (`website/lib/releases.ts:1-3`) read `https://github.com/chukwuma619/fiber-studio/releases/latest` (and its `latest.json` / desktop installer assets).
 
-Therefore, any future `mobile-v*` release in this repository **MUST** be published with `prerelease: true` and `make_latest: false`. Publishing a mobile release as "latest" will break desktop auto-updates and the website download page.
+Therefore, any future `mobile-v*` release in this repository **MUST** be published with `prerelease: true` and `make_latest: false` (enforced in `.github/workflows/mobile-release.yml`). Publishing a mobile release as "latest" will break desktop auto-updates and the website download page.
+
+### Publishing a Signed Mobile Release
+
+1. Generate a one-time release keystore locally (keep this file safe and **never commit it**):
+
+   ```bash
+   keytool -genkeypair -v \
+     -keystore fiber-studio-release.keystore \
+     -alias fiberstudio \
+     -keyalg RSA -keysize 2048 -validity 10000
+   ```
+
+2. Base64-encode the keystore and add these 4 repository secrets in **Settings → Secrets and variables → Actions**:
+   - `ANDROID_KEYSTORE_BASE64`: output of `base64 -i fiber-studio-release.keystore | tr -d '\n'`
+   - `ANDROID_KEYSTORE_PASSWORD`: keystore password
+   - `ANDROID_KEY_ALIAS`: `fiberstudio`
+   - `ANDROID_KEY_PASSWORD`: key password
+
+3. Bump `versionCode` / `versionName` in `mobile/android/app/build.gradle.kts`, push to `main`, and push a `mobile-v*` tag:
+
+   ```bash
+   git tag mobile-v0.2.0-poc.1
+   git push origin mobile-v0.2.0-poc.1
+   ```
+
+   This triggers `.github/workflows/mobile-release.yml`, which runs unit tests, builds and verifies the signed `arm64-v8a` APK, generates `SHA256SUMS.txt`, and publishes a GitHub **Pre-release** (`--prerelease --latest=false`).
 
 ## Credits
 

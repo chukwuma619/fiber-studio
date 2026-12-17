@@ -147,14 +147,20 @@ class RuntimeConfigStoreTest {
     }
 
     @Test
-    fun studioPresetSetsWatchtowerUrlAndPreservesToken() {
+    fun studioPresetConfiguresJitAndKeepsBuiltInWatchtowerEnabled() {
         val preset = RuntimeConfigStore.studioLspTestnetPreset(
-            RuntimeConfigOverrides(standaloneWatchtowerToken = "keep-me"),
+            RuntimeConfigOverrides(
+                standaloneWatchtowerRpcUrl = "https://custom-wt.example.com/",
+                standaloneWatchtowerToken = "keep-me",
+            ),
         )
-        assertEquals(RuntimeConfigStore.STUDIO_WATCHTOWER_TESTNET_URL, preset.standaloneWatchtowerRpcUrl)
         assertEquals(RuntimeConfigStore.STUDIO_LSP_TESTNET_PUBKEY, preset.jitLspPubkey)
+        assertEquals("990000000000", preset.jitMaxAmountShannons)
+        assertEquals("1000000000", preset.jitMaxOpenFeeShannons)
+        assertEquals("20", preset.operationalLagTolerance)
         assertTrue(preset.disableSyncNetworkGraph)
-        assertTrue(preset.disableBuiltInWatchtower)
+        assertFalse(preset.disableBuiltInWatchtower)
+        assertEquals("https://custom-wt.example.com/", preset.standaloneWatchtowerRpcUrl)
         assertEquals("keep-me", preset.standaloneWatchtowerToken)
     }
 

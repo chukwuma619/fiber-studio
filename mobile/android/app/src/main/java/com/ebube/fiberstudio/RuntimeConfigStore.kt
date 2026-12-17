@@ -47,8 +47,7 @@ object RuntimeConfigStore {
             jitMaxAmountShannons = "990000000000",
             jitMaxOpenFeeShannons = "1000000000",
             disableSyncNetworkGraph = true,
-            disableBuiltInWatchtower = true,
-            standaloneWatchtowerRpcUrl = STUDIO_WATCHTOWER_TESTNET_URL,
+            disableBuiltInWatchtower = false,
             operationalLagTolerance = "20",
         )
 

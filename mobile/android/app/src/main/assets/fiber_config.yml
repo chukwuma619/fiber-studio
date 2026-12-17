@@ -111,6 +111,7 @@ ckb:
 ckb_light_client:
   history_start_block: "0x1653800"
   trust_pinned_cell_deps: true
+  operational_lag_tolerance: 20
   # Used only as a live/dead reference for untracked peer funding inputs.
   # Transaction and Cell contents still come from the embedded Light Client.
   peer_funding_liveness_rpc_url: "https://testnet.ckbapp.dev/"
