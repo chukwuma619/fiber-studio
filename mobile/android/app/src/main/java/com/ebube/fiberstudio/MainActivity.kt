@@ -194,13 +194,8 @@ class MainActivity : AppCompatActivity() {
         cancelPrepareButton = Button(this).apply {
             text = "Cancel"
             setOnClickListener {
-                rpcExecutor.execute {
-                    val result = FiberRuntime.cancelPrepareCkb()
-                    runOnUiThread {
-                        val msg = if (result.success) result.value ?: "ok" else result.error ?: "failed"
-                        appendLog("cancelPrepareCkb -> ${if (result.success) "OK" else "ERROR"}: $msg")
-                    }
-                }
+                appendLog("Calling fiber_cancel_prepare_ckb via foreground service...")
+                FiberNodeService.cancelPrepareCkb(this@MainActivity)
             }
         }
         startButton = Button(this).apply {
@@ -383,13 +378,14 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderState(snapshot: FiberRuntime.StateSnapshot) {
         val keyState = if (FiberRuntime.hasCkbKey(this)) "set" else "unset"
+        val ckbState = if (snapshot.cancelling) "cancelling" else snapshot.prepareStatus
         statusView.text =
-            "Key: $keyState | CKB: ${snapshot.prepareStatus} (ready=${snapshot.ckbReady}) | Node running=${snapshot.running}"
+            "Key: $keyState | CKB: $ckbState (ready=${snapshot.ckbReady}) | Node running=${snapshot.running}"
 
         val hasKey = FiberRuntime.hasCkbKey(this)
-        prepareButton.isEnabled = hasKey && !snapshot.preparing && !snapshot.running
-        cancelPrepareButton.isEnabled = snapshot.preparing
-        startButton.isEnabled = hasKey && !snapshot.running
+        prepareButton.isEnabled = hasKey && !snapshot.preparing && !snapshot.cancelling && !snapshot.running
+        cancelPrepareButton.isEnabled = snapshot.preparing && !snapshot.cancelling
+        startButton.isEnabled = hasKey && !snapshot.running && !snapshot.preparing && !snapshot.cancelling
         nodeInfoButton.isEnabled = snapshot.running
         readinessButton.isEnabled = snapshot.running
         balanceButton.isEnabled = snapshot.running

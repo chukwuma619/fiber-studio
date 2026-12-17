@@ -21,9 +21,21 @@ class FiberNodeService : Service() {
     }
 
     private val executor = Executors.newSingleThreadExecutor()
+    private val cancelExecutor = Executors.newSingleThreadExecutor()
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action ?: ACTION_START
+        if (action == ACTION_CANCEL_PREPARE) {
+            cancelExecutor.execute {
+                val result = FiberRuntime.cancelPrepareCkb()
+                notifyActionResult("cancelPrepareCkb", result)
+                if (!FiberRuntime.currentState().running) {
+                    ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                }
+            }
+            return START_NOT_STICKY
+        }
         if (action == ACTION_STOP) {
             executor.execute {
                 val result = FiberRuntime.stop()
@@ -68,6 +80,7 @@ class FiberNodeService : Service() {
 
     override fun onDestroy() {
         executor.shutdownNow()
+        cancelExecutor.shutdownNow()
         super.onDestroy()
     }
 
@@ -110,6 +123,7 @@ class FiberNodeService : Service() {
 
     companion object {
         private const val ACTION_PREPARE = "com.ebube.fiberstudio.action.PREPARE_CKB"
+        private const val ACTION_CANCEL_PREPARE = "com.ebube.fiberstudio.action.CANCEL_PREPARE_CKB"
         private const val ACTION_START = "com.ebube.fiberstudio.action.START_FIBER_SERVICE"
         private const val ACTION_STOP = "com.ebube.fiberstudio.action.STOP_FIBER_SERVICE"
         private const val CHANNEL_ID = "fiber_node"
@@ -133,6 +147,12 @@ class FiberNodeService : Service() {
 
         fun prepareCkb(context: Context) {
             dispatchForegroundAction(context, ACTION_PREPARE)
+        }
+
+        fun cancelPrepareCkb(context: Context) {
+            val appContext = context.applicationContext
+            val intent = Intent(appContext, FiberNodeService::class.java).setAction(ACTION_CANCEL_PREPARE)
+            appContext.startService(intent)
         }
 
         fun startNode(context: Context) {

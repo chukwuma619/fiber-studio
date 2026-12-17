@@ -53,10 +53,11 @@ fiber:
         hash_type: type
         args: "0x"
       cell_deps:
-        - type_id:
-            code_hash: "0x00000000000000000000000000000000000000000000000000545950455f4944"
-            hash_type: type
-            args: "0x3cb7c0304fe53f75bb5727e2484d0beae4bd99d979813c6fc97c3cca569f10f6"
+        - cell_dep:
+            out_point:
+              tx_hash: "0x12c569a258dd9c5bd99f632bb8314b1263b90921ba31496467580d6b79dd14a7" # FundingLock (type_id args 0x3cb7c0304fe53f75bb5727e2484d0beae4bd99d979813c6fc97c3cca569f10f6)
+              index: "0x1"
+            dep_type: code
         - cell_dep:
             out_point:
               tx_hash: "0x12c569a258dd9c5bd99f632bb8314b1263b90921ba31496467580d6b79dd14a7" # ckb_auth
@@ -68,10 +69,11 @@ fiber:
         hash_type: type
         args: "0x"
       cell_deps:
-        - type_id:
-            code_hash: "0x00000000000000000000000000000000000000000000000000545950455f4944"
-            hash_type: type
-            args: "0xf7e458887495cf70dd30d1543cad47dc1dfe9d874177bf19291e4db478d5751b"
+        - cell_dep:
+            out_point:
+              tx_hash: "0x764260c9cdd1f154b3942143a0aae01e4221287f94fca8c6f8945967c115331d" # CommitmentLock (type_id args 0xf7e458887495cf70dd30d1543cad47dc1dfe9d874177bf19291e4db478d5751b)
+              index: "0x0"
+            dep_type: code
         - cell_dep:
             out_point:
               tx_hash: "0x12c569a258dd9c5bd99f632bb8314b1263b90921ba31496467580d6b79dd14a7" #ckb_auth
@@ -93,18 +95,22 @@ ckb:
         hash_type: type
         args: "0x878fcc6f1f08d48e87bb1c3b3d5083f23f8a39c5d5c764f253b55b998526439b"
       cell_deps:
-        - type_id:
-            code_hash: "0x00000000000000000000000000000000000000000000000000545950455f4944"
-            hash_type: type
-            args: "0x97d30b723c0b2c66e9cb8d4d0df4ab5d7222cbb00d4a9a2055ce2e5d7f0d8b0f"
+        - cell_dep:
+            out_point:
+              tx_hash: "0xed7d65b9ad3d99657e37c4285d585fea8a5fcaf58165d54dacf90243f911548b" # RUSD (type_id args 0x97d30b723c0b2c66e9cb8d4d0df4ab5d7222cbb00d4a9a2055ce2e5d7f0d8b0f)
+              index: "0x0"
+            dep_type: code
       auto_accept_amount: 1000000000
 
-# Public-testnet demo scan origin. This covers the Fiber contract and RUSD
-# deployments used above, while avoiding a first-run scan from genesis. If you
-# import a wallet that received cells before this block, move it back to the
-# wallet's earliest relevant block (or use 0x0 for a full recovery scan).
+# Public-testnet demo scan origin. Contract and UDT cell_deps above are pinned
+# to their current testnet outpoints with trust_pinned_cell_deps enabled, so
+# fresh wallets only need to scan their funding lock near tip (0x1653800,
+# ~1,000 blocks before tip 0x1653be2). If you import a wallet that received cells
+# before this block, move it back to the wallet's earliest relevant block (or
+# use 0x0 for a full recovery scan).
 ckb_light_client:
-  history_start_block: "0x125bae1"
+  history_start_block: "0x1653800"
+  trust_pinned_cell_deps: true
   # Used only as a live/dead reference for untracked peer funding inputs.
   # Transaction and Cell contents still come from the embedded Light Client.
   peer_funding_liveness_rpc_url: "https://testnet.ckbapp.dev/"

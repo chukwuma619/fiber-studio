@@ -52,6 +52,7 @@ object FiberRuntime {
 
     data class StateSnapshot(
         val preparing: Boolean,
+        val cancelling: Boolean,
         val prepareStatus: String,
         val ckbReady: Boolean,
         val running: Boolean,
@@ -61,18 +62,13 @@ object FiberRuntime {
         fun onStateChanged(snapshot: StateSnapshot)
     }
 
+    private val stateLock = Any()
     private val stateListeners = CopyOnWriteArrayList<StateListener>()
 
-    @Volatile
     private var preparing = false
-
-    @Volatile
+    private var cancelling = false
     private var prepareStatus = "idle"
-
-    @Volatile
     private var ckbReady = false
-
-    @Volatile
     private var running = false
 
     init {
@@ -90,8 +86,13 @@ object FiberRuntime {
         stateListeners.remove(listener)
     }
 
-    fun currentState(): StateSnapshot = StateSnapshot(
+    fun currentState(): StateSnapshot = synchronized(stateLock) {
+        snapshotLocked()
+    }
+
+    private fun snapshotLocked(): StateSnapshot = StateSnapshot(
         preparing = preparing,
+        cancelling = cancelling,
         prepareStatus = prepareStatus,
         ckbReady = ckbReady,
         running = running,
@@ -144,17 +145,10 @@ object FiberRuntime {
         }
     }
 
-    @Synchronized
     fun prepareCkb(context: Context): NativeResult {
         val loadError = FiberNative.ensureLoaded()
         if (loadError != null) {
             return NativeResult.error(loadError)
-        }
-        if (running) {
-            return NativeResult.error("Fiber is already running")
-        }
-        if (preparing) {
-            return NativeResult.error("CKB preparation is already in progress")
         }
 
         val appContext = context.applicationContext
@@ -162,14 +156,26 @@ object FiberRuntime {
             return NativeResult.error("CKB funding key is not set; paste or generate one first")
         }
 
-        return try {
-            val configFile = ensureConfigFile(appContext)
-            val dataDir = ensureDataDir(appContext)
-
+        val startSnapshot = synchronized(stateLock) {
+            if (running) {
+                return NativeResult.error("Fiber is already running")
+            }
+            if (preparing) {
+                return NativeResult.error("CKB preparation is already in progress")
+            }
+            if (cancelling) {
+                return NativeResult.error("CKB preparation cancellation is in progress")
+            }
             preparing = true
             ckbReady = false
             prepareStatus = "requested"
-            notifyStateChanged()
+            snapshotLocked()
+        }
+        notifyStateChanged(startSnapshot)
+
+        return try {
+            val configFile = ensureConfigFile(appContext)
+            val dataDir = ensureDataDir(appContext)
 
             val result = NativeResult.fromPrefixed(
                 FiberNative.nativePrepareCkb(
@@ -179,47 +185,77 @@ object FiberRuntime {
                 ),
             )
             if (!result.success) {
-                preparing = false
-                prepareStatus = "failed"
-                notifyStateChanged()
+                val failSnapshot = synchronized(stateLock) {
+                    preparing = false
+                    prepareStatus = "failed"
+                    snapshotLocked()
+                }
+                notifyStateChanged(failSnapshot)
             }
             result
         } catch (err: IOException) {
-            preparing = false
-            prepareStatus = "failed"
-            notifyStateChanged()
+            val failSnapshot = synchronized(stateLock) {
+                preparing = false
+                prepareStatus = "failed"
+                snapshotLocked()
+            }
+            notifyStateChanged(failSnapshot)
             NativeResult.error("prepareCkb failed: ${err.message}")
         }
     }
 
-    @Synchronized
     fun cancelPrepareCkb(): NativeResult {
         val loadError = FiberNative.ensureLoaded()
         if (loadError != null) {
             return NativeResult.error(loadError)
         }
-        val result = NativeResult.fromPrefixed(FiberNative.nativeCancelPrepareCkb())
-        if (result.success) {
-            preparing = false
-            ckbReady = false
-            prepareStatus = "cancelled"
-            notifyStateChanged()
+
+        val cancelStartSnapshot = synchronized(stateLock) {
+            if (cancelling) {
+                return NativeResult.error("CKB preparation cancellation is already in progress")
+            }
+            cancelling = true
+            snapshotLocked()
         }
-        return result
+        notifyStateChanged(cancelStartSnapshot)
+
+        var result: NativeResult? = null
+        return try {
+            NativeResult.fromPrefixed(FiberNative.nativeCancelPrepareCkb()).also {
+                result = it
+            }
+        } finally {
+            val finalSnapshot = synchronized(stateLock) {
+                cancelling = false
+                if (result?.success == true) {
+                    preparing = false
+                    ckbReady = false
+                    prepareStatus = "cancelled"
+                }
+                snapshotLocked()
+            }
+            notifyStateChanged(finalSnapshot)
+        }
     }
 
-    @Synchronized
     fun start(context: Context): NativeResult {
         val loadError = FiberNative.ensureLoaded()
         if (loadError != null) {
             return NativeResult.error(loadError)
         }
-        if (running) {
-            return NativeResult.ok("Fiber already running")
-        }
+
         val appContext = context.applicationContext
         if (!hasCkbKey(appContext)) {
             return NativeResult.error("CKB funding key is not set; paste or generate one first")
+        }
+
+        synchronized(stateLock) {
+            if (running) {
+                return NativeResult.ok("Fiber already running")
+            }
+            if (preparing || cancelling) {
+                return NativeResult.error("CKB preparation is still in progress")
+            }
         }
 
         return try {
@@ -233,9 +269,13 @@ object FiberRuntime {
                 ),
             )
             if (result.success) {
-                running = true
-                preparing = false
-                notifyStateChanged()
+                val startedSnapshot = synchronized(stateLock) {
+                    running = true
+                    preparing = false
+                    cancelling = false
+                    snapshotLocked()
+                }
+                notifyStateChanged(startedSnapshot)
             }
             result
         } catch (err: IOException) {
@@ -243,15 +283,19 @@ object FiberRuntime {
         }
     }
 
-    @Synchronized
     fun stop(): NativeResult {
         val loadError = FiberNative.ensureLoaded()
         if (loadError != null) {
             return NativeResult.error(loadError)
         }
         val result = NativeResult.fromPrefixed(FiberNative.nativeStop())
-        running = false
-        notifyStateChanged()
+        val stoppedSnapshot = synchronized(stateLock) {
+            running = false
+            preparing = false
+            cancelling = false
+            snapshotLocked()
+        }
+        notifyStateChanged(stoppedSnapshot)
         return result
     }
 
@@ -281,13 +325,15 @@ object FiberRuntime {
         }
         val result = NativeResult.fromPrefixed(block())
         if (!result.success && result.error?.contains("node is not running") == true) {
-            running = false
-            notifyStateChanged()
+            val stoppedSnapshot = synchronized(stateLock) {
+                running = false
+                snapshotLocked()
+            }
+            notifyStateChanged(stoppedSnapshot)
         }
         return result
     }
 
-    @Synchronized
     private fun handleCkbPrepareUpdate(status: Int, resultJson: String) {
         val parsedStatus = try {
             JSONObject(resultJson).optString("status", "")
@@ -295,40 +341,44 @@ object FiberRuntime {
             ""
         }
 
-        if (parsedStatus.isNotEmpty()) {
-            prepareStatus = parsedStatus
-        }
+        val snapshot = synchronized(stateLock) {
+            if (parsedStatus.isNotEmpty()) {
+                prepareStatus = parsedStatus
+            }
 
-        when (parsedStatus) {
-            "ready" -> {
-                preparing = false
-                ckbReady = true
-            }
-            "failed" -> {
-                preparing = false
-                ckbReady = false
-            }
-            "" -> {
-                if (status == 0) {
+            when (parsedStatus) {
+                "ready" -> {
                     preparing = false
                     ckbReady = true
-                    prepareStatus = "ready"
-                } else {
+                }
+                "failed" -> {
                     preparing = false
                     ckbReady = false
-                    prepareStatus = "failed"
+                }
+                "" -> {
+                    if (status == 0) {
+                        preparing = false
+                        ckbReady = true
+                        prepareStatus = "ready"
+                    } else {
+                        preparing = false
+                        ckbReady = false
+                        prepareStatus = "failed"
+                    }
+                }
+                else -> {
+                    if (!cancelling) {
+                        preparing = true
+                    }
+                    ckbReady = false
                 }
             }
-            else -> {
-                preparing = true
-                ckbReady = false
-            }
+            snapshotLocked()
         }
-        notifyStateChanged()
+        notifyStateChanged(snapshot)
     }
 
-    private fun notifyStateChanged() {
-        val snapshot = currentState()
+    private fun notifyStateChanged(snapshot: StateSnapshot) {
         for (listener in stateListeners) {
             listener.onStateChanged(snapshot)
         }
@@ -348,13 +398,14 @@ object FiberRuntime {
             return NativeResult.error("cannot write key file: ${err.message}")
         }
 
-        synchronized(this) {
+        val snapshot = synchronized(stateLock) {
             ckbReady = false
-            if (!preparing && !running) {
+            if (!preparing && !running && !cancelling) {
                 prepareStatus = "idle"
             }
-            notifyStateChanged()
+            snapshotLocked()
         }
+        notifyStateChanged(snapshot)
         return deriveFundingAddress(context)
     }
 
