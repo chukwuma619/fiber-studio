@@ -294,11 +294,11 @@ class MainActivity : AppCompatActivity() {
         invoiceInputRow.addView(invoiceDescriptionInput, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.65f))
         controlsContainer.addView(invoiceInputRow)
 
-        val channelRow = LinearLayout(this).apply {
+        val invoiceActionRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
         }
         newInvoiceButton = Button(this).apply {
-            text = "New inv"
+            text = "New Invoice"
             setOnClickListener {
                 val amount = invoiceAmountInput.text?.toString().orEmpty()
                 val description = invoiceDescriptionInput.text?.toString()
@@ -313,19 +313,8 @@ class MainActivity : AppCompatActivity() {
                 ) { FiberRuntime.newInvoice(amount, description) }
             }
         }
-        listChannelsButton = Button(this).apply {
-            text = "Channels"
-            setOnClickListener {
-                val includeClosed = includeClosedCheckBox.isChecked
-                runRpc("listChannels") { FiberRuntime.listChannels(includeClosed) }
-            }
-        }
-        includeClosedCheckBox = CheckBox(this).apply {
-            text = "Closed"
-            textSize = 11f
-        }
         copyInvoiceButton = Button(this).apply {
-            text = "Copy Inv"
+            text = "Copy Invoice"
             setOnClickListener {
                 val invoice = lastInvoice
                 if (invoice != null) {
@@ -338,14 +327,30 @@ class MainActivity : AppCompatActivity() {
             }
         }
         val clearLogButton = Button(this).apply {
-            text = "Clear"
+            text = "Clear Log"
             setOnClickListener { logView.text = "" }
         }
-        channelRow.addView(newInvoiceButton, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        invoiceActionRow.addView(newInvoiceButton, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        invoiceActionRow.addView(copyInvoiceButton, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        invoiceActionRow.addView(clearLogButton, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.85f))
+        controlsContainer.addView(invoiceActionRow)
+
+        val channelRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        listChannelsButton = Button(this).apply {
+            text = "List Channels"
+            setOnClickListener {
+                val includeClosed = includeClosedCheckBox.isChecked
+                runRpc("listChannels") { FiberRuntime.listChannels(includeClosed) }
+            }
+        }
+        includeClosedCheckBox = CheckBox(this).apply {
+            text = "Closed"
+            textSize = 11f
+        }
         channelRow.addView(listChannelsButton, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         channelRow.addView(includeClosedCheckBox, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-        channelRow.addView(copyInvoiceButton, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.9f))
-        channelRow.addView(clearLogButton, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.7f))
         controlsContainer.addView(channelRow)
 
         val configPanel = buildConfigPanel()
