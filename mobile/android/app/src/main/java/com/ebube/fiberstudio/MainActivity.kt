@@ -9,6 +9,7 @@ import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
 import android.text.InputType
+import android.util.Log
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -20,6 +21,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -311,6 +313,7 @@ class MainActivity : AppCompatActivity() {
         FiberRuntime.addStateListener(stateListener)
 
         refreshFundingAddress()
+        appendLog("--- session opened ---")
     }
 
     override fun onDestroy() {
@@ -397,6 +400,10 @@ class MainActivity : AppCompatActivity() {
     private fun appendLog(message: String) {
         val timestamp = timeFormat.format(Date())
         val line = "[$timestamp] $message\n"
+        Log.e("FiberDebug", "[$timestamp] $message")
+        runCatching {
+            File(filesDir, "debug.log").appendText(line)
+        }
         logView.append(line)
         logScrollView.post {
             logScrollView.fullScroll(ScrollView.FOCUS_DOWN)
