@@ -146,6 +146,18 @@ class RuntimeConfigStoreTest {
         assertTrue(unsetSummary.contains("standalone_watchtower_token=<unset>"))
     }
 
+    @Test
+    fun studioPresetSetsWatchtowerUrlAndPreservesToken() {
+        val preset = RuntimeConfigStore.studioLspTestnetPreset(
+            RuntimeConfigOverrides(standaloneWatchtowerToken = "keep-me"),
+        )
+        assertEquals(RuntimeConfigStore.STUDIO_WATCHTOWER_TESTNET_URL, preset.standaloneWatchtowerRpcUrl)
+        assertEquals(RuntimeConfigStore.STUDIO_LSP_TESTNET_PUBKEY, preset.jitLspPubkey)
+        assertTrue(preset.disableSyncNetworkGraph)
+        assertTrue(preset.disableBuiltInWatchtower)
+        assertEquals("keep-me", preset.standaloneWatchtowerToken)
+    }
+
     private fun countKey(yaml: String, key: String): Int =
         yaml.lines().count { it.startsWith("  $key:") }
 }

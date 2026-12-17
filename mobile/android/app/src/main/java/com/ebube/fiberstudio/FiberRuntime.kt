@@ -1,6 +1,7 @@
 package com.ebube.fiberstudio
 
 import android.content.Context
+import android.system.Os
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
@@ -19,6 +20,7 @@ object FiberRuntime {
     private const val DATA_DIR_NAME = "fiber-data"
     private const val CKB_DIR_NAME = "ckb"
     private const val CKB_KEY_FILE = "key"
+    private const val NATIVE_LOG_FILE = "fiber_ffi.log"
     private const val LOG_LEVEL = "info"
 
     private val SECP256K1_ORDER =
@@ -135,6 +137,7 @@ object FiberRuntime {
             return NativeResult.error("CKB private key is not set")
         }
         return try {
+            ensureNativeLogFileEnv(appContext)
             val configFile = ensureConfigFile(appContext)
             val dataDir = ensureDataDir(appContext)
             NativeResult.fromPrefixed(
@@ -174,6 +177,7 @@ object FiberRuntime {
         notifyStateChanged(startSnapshot)
 
         return try {
+            ensureNativeLogFileEnv(appContext)
             val configFile = ensureConfigFile(appContext)
             val dataDir = ensureDataDir(appContext)
 
@@ -259,6 +263,7 @@ object FiberRuntime {
         }
 
         return try {
+            ensureNativeLogFileEnv(appContext)
             val configFile = ensureConfigFile(appContext)
             val dataDir = ensureDataDir(appContext)
             val result = NativeResult.fromPrefixed(
@@ -508,6 +513,13 @@ object FiberRuntime {
     }
 
     @Throws(IOException::class)
+    private fun ensureNativeLogFileEnv(context: Context) {
+        val logFile = File(context.applicationContext.filesDir, NATIVE_LOG_FILE)
+        runCatching {
+            Os.setenv("FIBER_FFI_LOG_FILE", logFile.absolutePath, false)
+        }
+    }
+
     private fun ensureConfigFile(context: Context): File {
         val configFile = File(context.filesDir, CONFIG_FILE)
         val baseYaml = context.assets.open(CONFIG_ASSET).bufferedReader(StandardCharsets.UTF_8).use {

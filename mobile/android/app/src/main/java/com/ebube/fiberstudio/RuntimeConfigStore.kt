@@ -8,6 +8,7 @@ object RuntimeConfigStore {
         "0323292c86026e71a3a70d2b1ca5a43dee8f1d6bc3deb990c78799eafa2f71fe1e"
     const val STUDIO_LSP_TESTNET_MULTIADDR =
         "/ip4/89.167.51.39/tcp/8228/p2p/QmbR399QwPLJTfW8QE3LukD1f5aHZENqw6CkaT2AYhZZZS"
+    const val STUDIO_WATCHTOWER_TESTNET_URL = "https://watchtower.backr.site"
 
     private const val PREFS_NAME = "fiber_runtime_config"
     private const val KEY_JIT_LSP_PUBKEY = "jit_lsp_pubkey"
@@ -47,6 +48,7 @@ object RuntimeConfigStore {
             jitMaxOpenFeeShannons = "1000000000",
             disableSyncNetworkGraph = true,
             disableBuiltInWatchtower = true,
+            standaloneWatchtowerRpcUrl = STUDIO_WATCHTOWER_TESTNET_URL,
             operationalLagTolerance = "20",
         )
 
