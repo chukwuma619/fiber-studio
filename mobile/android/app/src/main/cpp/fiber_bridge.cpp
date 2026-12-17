@@ -93,6 +93,10 @@ private:
     const char *chars_;
 };
 
+const char *optional_non_empty(const JniUtfString &value) {
+    return (value.is_present() && value.c_str()[0] != '\0') ? value.c_str() : nullptr;
+}
+
 bool clear_pending_exception(JNIEnv *env) {
     if (env != nullptr && env->ExceptionCheck()) {
         env->ExceptionDescribe();
@@ -405,13 +409,18 @@ Java_com_ebube_fiberstudio_FiberNative_nativeCkbBalance(JNIEnv *env, jclass) {
 }
 
 extern "C" JNIEXPORT jstring JNICALL
-Java_com_ebube_fiberstudio_FiberNative_nativeListChannels(JNIEnv *env, jclass) {
+Java_com_ebube_fiberstudio_FiberNative_nativeListChannels(
+        JNIEnv *env,
+        jclass,
+        jboolean include_closed) {
     std::lock_guard<std::mutex> lock(fiber_mutex);
     if (fiber_handle == nullptr) {
         return to_java_string(env, "ERROR\nFiber listChannels failed: node is not running");
     }
 
     FiberListChannelsOptions options = FIBER_LIST_CHANNELS_OPTIONS_INIT;
+    options.has_include_closed = 1;
+    options.include_closed = include_closed ? 1 : 0;
     char *json = nullptr;
     FiberFfiStatus result = fiber_list_channels(fiber_handle, &options, &json);
     std::string value;
@@ -454,4 +463,233 @@ Java_com_ebube_fiberstudio_FiberNative_nativeNewInvoice(
         fiber_string_free(invoice_address);
     }
     return to_java_string(env, prefixed_result(result, value, "newInvoice"));
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_ebube_fiberstudio_FiberNative_nativeConnectPeer(
+        JNIEnv *env,
+        jclass,
+        jstring address,
+        jboolean save) {
+    std::lock_guard<std::mutex> lock(fiber_mutex);
+    if (fiber_handle == nullptr) {
+        return to_java_string(env, "ERROR\nFiber connectPeer failed: node is not running");
+    }
+
+    JniUtfString address_chars(env, address);
+    if (!address_chars.is_present() || address_chars.c_str()[0] == '\0') {
+        return to_java_string(env, "ERROR\nFiber connectPeer failed: invalid address argument");
+    }
+
+    FiberConnectPeerOptions options = {};
+    options.address = address_chars.c_str();
+    options.save = save ? 1 : 0;
+
+    FiberFfiStatus result = fiber_connect_peer(fiber_handle, &options);
+    return to_java_string(env, prefixed_result(result, "Peer connected", "connectPeer"));
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_ebube_fiberstudio_FiberNative_nativeListPeers(JNIEnv *env, jclass) {
+    std::lock_guard<std::mutex> lock(fiber_mutex);
+    if (fiber_handle == nullptr) {
+        return to_java_string(env, "ERROR\nFiber listPeers failed: node is not running");
+    }
+
+    char *json = nullptr;
+    FiberFfiStatus result = fiber_list_peers(fiber_handle, &json);
+    std::string value;
+    if (result == FIBER_FFI_STATUS_OK && json != nullptr) {
+        value = json;
+        fiber_string_free(json);
+    }
+    return to_java_string(env, prefixed_result(result, value, "listPeers"));
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_ebube_fiberstudio_FiberNative_nativeSendPayment(
+        JNIEnv *env,
+        jclass,
+        jstring invoice,
+        jstring target_pubkey,
+        jstring amount_hex,
+        jstring max_fee_amount_hex,
+        jstring trampoline_hops_json,
+        jboolean dry_run) {
+    std::lock_guard<std::mutex> lock(fiber_mutex);
+    if (fiber_handle == nullptr) {
+        return to_java_string(env, "ERROR\nFiber sendPayment failed: node is not running");
+    }
+
+    JniUtfString invoice_chars(env, invoice);
+    JniUtfString target_pubkey_chars(env, target_pubkey);
+    JniUtfString amount_chars(env, amount_hex);
+    JniUtfString max_fee_chars(env, max_fee_amount_hex);
+    JniUtfString trampoline_hops_chars(env, trampoline_hops_json);
+    if (!invoice_chars.valid_or_null() || !target_pubkey_chars.valid_or_null() ||
+        !amount_chars.valid_or_null() || !max_fee_chars.valid_or_null() ||
+        !trampoline_hops_chars.valid_or_null()) {
+        return to_java_string(env, "ERROR\nFiber sendPayment failed: invalid string argument");
+    }
+
+    FiberSendPaymentOptions options = FIBER_SEND_PAYMENT_OPTIONS_INIT;
+    options.invoice = optional_non_empty(invoice_chars);
+    options.target_pubkey = optional_non_empty(target_pubkey_chars);
+    options.trampoline_hops_json = optional_non_empty(trampoline_hops_chars);
+
+    if (const char *amt = optional_non_empty(amount_chars)) {
+        if (!parse_fiber_u128_hex(amt, &options.amount)) {
+            return to_java_string(env, "ERROR\nFiber sendPayment failed: invalid amount");
+        }
+        options.has_amount = 1;
+    }
+
+    if (const char *fee = optional_non_empty(max_fee_chars)) {
+        if (!parse_fiber_u128_hex(fee, &options.max_fee_amount)) {
+            return to_java_string(env, "ERROR\nFiber sendPayment failed: invalid max_fee_amount");
+        }
+        options.has_max_fee_amount = 1;
+    }
+
+    if (dry_run) {
+        options.has_dry_run = 1;
+        options.dry_run = 1;
+    }
+
+    char *json = nullptr;
+    FiberFfiStatus result = fiber_send_payment(fiber_handle, &options, &json);
+    std::string value;
+    if (result == FIBER_FFI_STATUS_OK && json != nullptr) {
+        value = json;
+        fiber_string_free(json);
+    }
+    return to_java_string(env, prefixed_result(result, value, "sendPayment"));
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_ebube_fiberstudio_FiberNative_nativeBuildRouter(
+        JNIEnv *env,
+        jclass,
+        jstring hops_info_json,
+        jstring amount_hex) {
+    std::lock_guard<std::mutex> lock(fiber_mutex);
+    if (fiber_handle == nullptr) {
+        return to_java_string(env, "ERROR\nFiber buildRouter failed: node is not running");
+    }
+
+    JniUtfString hops_chars(env, hops_info_json);
+    JniUtfString amount_chars(env, amount_hex);
+    if (!hops_chars.is_present() || hops_chars.c_str()[0] == '\0' || !amount_chars.valid_or_null()) {
+        return to_java_string(env, "ERROR\nFiber buildRouter failed: invalid string argument");
+    }
+
+    FiberBuildRouterOptions options = FIBER_BUILD_ROUTER_OPTIONS_INIT;
+    options.hops_info_json = hops_chars.c_str();
+    if (const char *amt = optional_non_empty(amount_chars)) {
+        if (!parse_fiber_u128_hex(amt, &options.amount)) {
+            return to_java_string(env, "ERROR\nFiber buildRouter failed: invalid amount");
+        }
+        options.has_amount = 1;
+    }
+
+    char *json = nullptr;
+    FiberFfiStatus result = fiber_build_router(fiber_handle, &options, &json);
+    std::string value;
+    if (result == FIBER_FFI_STATUS_OK && json != nullptr) {
+        value = json;
+        fiber_string_free(json);
+    }
+    return to_java_string(env, prefixed_result(result, value, "buildRouter"));
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_ebube_fiberstudio_FiberNative_nativeSendPaymentWithRouter(
+        JNIEnv *env,
+        jclass,
+        jstring router_json,
+        jstring invoice,
+        jstring payment_hash,
+        jboolean dry_run) {
+    std::lock_guard<std::mutex> lock(fiber_mutex);
+    if (fiber_handle == nullptr) {
+        return to_java_string(env, "ERROR\nFiber sendPaymentWithRouter failed: node is not running");
+    }
+
+    JniUtfString router_chars(env, router_json);
+    JniUtfString invoice_chars(env, invoice);
+    JniUtfString payment_hash_chars(env, payment_hash);
+    if (!router_chars.is_present() || router_chars.c_str()[0] == '\0' ||
+        !invoice_chars.valid_or_null() || !payment_hash_chars.valid_or_null()) {
+        return to_java_string(env, "ERROR\nFiber sendPaymentWithRouter failed: invalid string argument");
+    }
+
+    FiberSendPaymentWithRouterOptions options = FIBER_SEND_PAYMENT_WITH_ROUTER_OPTIONS_INIT;
+    options.router_json = router_chars.c_str();
+    options.invoice = optional_non_empty(invoice_chars);
+    options.payment_hash = optional_non_empty(payment_hash_chars);
+    if (dry_run) {
+        options.has_dry_run = 1;
+        options.dry_run = 1;
+    }
+
+    char *json = nullptr;
+    FiberFfiStatus result = fiber_send_payment_with_router(fiber_handle, &options, &json);
+    std::string value;
+    if (result == FIBER_FFI_STATUS_OK && json != nullptr) {
+        value = json;
+        fiber_string_free(json);
+    }
+    return to_java_string(env, prefixed_result(result, value, "sendPaymentWithRouter"));
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_ebube_fiberstudio_FiberNative_nativeGetPayment(
+        JNIEnv *env,
+        jclass,
+        jstring payment_hash) {
+    std::lock_guard<std::mutex> lock(fiber_mutex);
+    if (fiber_handle == nullptr) {
+        return to_java_string(env, "ERROR\nFiber getPayment failed: node is not running");
+    }
+
+    JniUtfString hash_chars(env, payment_hash);
+    if (!hash_chars.is_present() || hash_chars.c_str()[0] == '\0') {
+        return to_java_string(env, "ERROR\nFiber getPayment failed: invalid payment_hash argument");
+    }
+
+    char *json = nullptr;
+    FiberFfiStatus result = fiber_get_payment(fiber_handle, hash_chars.c_str(), &json);
+    std::string value;
+    if (result == FIBER_FFI_STATUS_OK && json != nullptr) {
+        value = json;
+        fiber_string_free(json);
+    }
+    return to_java_string(env, prefixed_result(result, value, "getPayment"));
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_ebube_fiberstudio_FiberNative_nativeListPayments(
+        JNIEnv *env,
+        jclass,
+        jlong limit) {
+    std::lock_guard<std::mutex> lock(fiber_mutex);
+    if (fiber_handle == nullptr) {
+        return to_java_string(env, "ERROR\nFiber listPayments failed: node is not running");
+    }
+
+    FiberListPaymentsOptions options = FIBER_LIST_PAYMENTS_OPTIONS_INIT;
+    options.status = FIBER_PAYMENT_STATUS_FILTER_ALL;
+    if (limit > 0) {
+        options.has_limit = 1;
+        options.limit = static_cast<uint64_t>(limit);
+    }
+
+    char *json = nullptr;
+    FiberFfiStatus result = fiber_list_payments(fiber_handle, &options, &json);
+    std::string value;
+    if (result == FIBER_FFI_STATUS_OK && json != nullptr) {
+        value = json;
+        fiber_string_free(json);
+    }
+    return to_java_string(env, prefixed_result(result, value, "listPayments"));
 }

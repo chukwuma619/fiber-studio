@@ -94,8 +94,41 @@ object FiberNative {
     external fun nativeCkbBalance(): String
 
     @JvmStatic
-    external fun nativeListChannels(): String
+    external fun nativeListChannels(includeClosed: Boolean): String
 
     @JvmStatic
     external fun nativeNewInvoice(amountHex: String, description: String?): String
+
+    @JvmStatic
+    external fun nativeConnectPeer(address: String, save: Boolean): String
+
+    @JvmStatic
+    external fun nativeListPeers(): String
+
+    @JvmStatic
+    external fun nativeSendPayment(
+        invoice: String?,
+        targetPubkey: String?,
+        amountHex: String?,
+        maxFeeAmountHex: String?,
+        trampolineHopsJson: String?,
+        dryRun: Boolean,
+    ): String
+
+    @JvmStatic
+    external fun nativeBuildRouter(hopsInfoJson: String, amountHex: String?): String
+
+    @JvmStatic
+    external fun nativeSendPaymentWithRouter(
+        routerJson: String,
+        invoice: String?,
+        paymentHash: String?,
+        dryRun: Boolean,
+    ): String
+
+    @JvmStatic
+    external fun nativeGetPayment(paymentHash: String): String
+
+    @JvmStatic
+    external fun nativeListPayments(limit: Long): String
 }

@@ -299,13 +299,21 @@ object FiberRuntime {
         return result
     }
 
+    fun syncConfigFile(context: Context): NativeResult = try {
+        val configFile = ensureConfigFile(context.applicationContext)
+        NativeResult.ok("Updated ${configFile.name}")
+    } catch (err: IOException) {
+        NativeResult.error(err.message ?: "failed to write config")
+    }
+
     fun nodeInfo(): NativeResult = callRunning { FiberNative.nativeNodeInfo() }
 
     fun ckbReadiness(): NativeResult = callRunning { FiberNative.nativeCkbReadiness() }
 
     fun ckbBalance(): NativeResult = callRunning { FiberNative.nativeCkbBalance() }
 
-    fun listChannels(): NativeResult = callRunning { FiberNative.nativeListChannels() }
+    fun listChannels(includeClosed: Boolean = false): NativeResult =
+        callRunning { FiberNative.nativeListChannels(includeClosed) }
 
     fun newInvoice(amountCkb: String, description: String?): NativeResult {
         val amountHex = try {
@@ -317,6 +325,96 @@ object FiberRuntime {
             FiberNative.nativeNewInvoice(amountHex, description?.trim()?.takeIf { it.isNotEmpty() })
         }
     }
+
+    fun connectPeer(address: String, save: Boolean = true): NativeResult {
+        val trimmed = address.trim()
+        if (trimmed.isEmpty()) {
+            return NativeResult.error("peer multiaddr is required")
+        }
+        return callRunning {
+            FiberNative.nativeConnectPeer(trimmed, save)
+        }
+    }
+
+    fun listPeers(): NativeResult = callRunning { FiberNative.nativeListPeers() }
+
+    fun sendPayment(
+        invoice: String?,
+        targetPubkey: String?,
+        amountCkb: String?,
+        maxFeeCkb: String?,
+        trampolineHopsJson: String?,
+        dryRun: Boolean = false,
+    ): NativeResult {
+        val amountHex = try {
+            optionalCkbDecimalToShannonsHex(amountCkb)
+        } catch (err: IllegalArgumentException) {
+            return NativeResult.error(err.message ?: "invalid CKB amount")
+        }
+        val maxFeeHex = try {
+            optionalCkbDecimalToShannonsHex(maxFeeCkb)
+        } catch (err: IllegalArgumentException) {
+            return NativeResult.error(err.message ?: "invalid max fee CKB amount")
+        }
+        return callRunning {
+            FiberNative.nativeSendPayment(
+                invoice?.trim()?.takeIf { it.isNotEmpty() },
+                targetPubkey?.trim()?.takeIf { it.isNotEmpty() },
+                amountHex,
+                maxFeeHex,
+                trampolineHopsJson?.trim()?.takeIf { it.isNotEmpty() },
+                dryRun,
+            )
+        }
+    }
+
+    fun buildRouter(hopsInfoJson: String, amountCkb: String?): NativeResult {
+        val trimmedHops = hopsInfoJson.trim()
+        if (trimmedHops.isEmpty()) {
+            return NativeResult.error("hops_info JSON is required")
+        }
+        val amountHex = try {
+            optionalCkbDecimalToShannonsHex(amountCkb)
+        } catch (err: IllegalArgumentException) {
+            return NativeResult.error(err.message ?: "invalid CKB amount")
+        }
+        return callRunning {
+            FiberNative.nativeBuildRouter(trimmedHops, amountHex)
+        }
+    }
+
+    fun sendPaymentWithRouter(
+        routerJson: String,
+        invoice: String?,
+        paymentHash: String?,
+        dryRun: Boolean = false,
+    ): NativeResult {
+        val trimmedRouter = routerJson.trim()
+        if (trimmedRouter.isEmpty()) {
+            return NativeResult.error("router JSON is required")
+        }
+        return callRunning {
+            FiberNative.nativeSendPaymentWithRouter(
+                trimmedRouter,
+                invoice?.trim()?.takeIf { it.isNotEmpty() },
+                paymentHash?.trim()?.takeIf { it.isNotEmpty() },
+                dryRun,
+            )
+        }
+    }
+
+    fun getPayment(paymentHash: String): NativeResult {
+        val trimmed = paymentHash.trim()
+        if (trimmed.isEmpty()) {
+            return NativeResult.error("payment_hash is required")
+        }
+        return callRunning {
+            FiberNative.nativeGetPayment(trimmed)
+        }
+    }
+
+    fun listPayments(limit: Long = 20L): NativeResult =
+        callRunning { FiberNative.nativeListPayments(limit) }
 
     private inline fun callRunning(block: () -> String): NativeResult {
         val loadError = FiberNative.ensureLoaded()
@@ -412,10 +510,17 @@ object FiberRuntime {
     @Throws(IOException::class)
     private fun ensureConfigFile(context: Context): File {
         val configFile = File(context.filesDir, CONFIG_FILE)
-        context.assets.open(CONFIG_ASSET).use { input ->
-            FileOutputStream(configFile).use { output ->
-                input.copyTo(output)
-            }
+        val baseYaml = context.assets.open(CONFIG_ASSET).bufferedReader(StandardCharsets.UTF_8).use {
+            it.readText()
+        }
+        val overrides = RuntimeConfigStore.load(context)
+        val validationError = RuntimeConfigStore.validate(overrides)
+        if (validationError != null) {
+            throw IOException("Invalid runtime config override: $validationError")
+        }
+        val mergedYaml = RuntimeConfigStore.applyOverridesToYaml(baseYaml, overrides)
+        FileOutputStream(configFile).use { output ->
+            output.write(mergedYaml.toByteArray(StandardCharsets.UTF_8))
         }
         return configFile
     }
@@ -462,6 +567,14 @@ object FiberRuntime {
             throw IOException("private key is outside secp256k1 range")
         }
         return value.lowercase(Locale.US)
+    }
+
+    private fun optionalCkbDecimalToShannonsHex(raw: String?): String? {
+        val trimmed = raw?.trim().orEmpty()
+        if (trimmed.isEmpty()) {
+            return null
+        }
+        return ckbDecimalToShannonsHex(trimmed)
     }
 
     private fun ckbDecimalToShannonsHex(amountCkb: String): String {

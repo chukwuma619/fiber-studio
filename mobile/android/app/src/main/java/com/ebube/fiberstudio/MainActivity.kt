@@ -10,7 +10,9 @@ import android.os.Build
 import android.os.Bundle
 import android.text.InputType
 import android.util.Log
+import android.view.View
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -21,6 +23,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import org.json.JSONObject
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -47,9 +50,42 @@ class MainActivity : AppCompatActivity() {
     private lateinit var balanceButton: Button
     private lateinit var newInvoiceButton: Button
     private lateinit var listChannelsButton: Button
+    private lateinit var includeClosedCheckBox: CheckBox
+    private lateinit var copyInvoiceButton: Button
     private lateinit var stopButton: Button
 
+    private lateinit var jitLspPubkeyInput: EditText
+    private lateinit var jitMaxAmountInput: EditText
+    private lateinit var jitMaxOpenFeeInput: EditText
+    private lateinit var disableSyncGraphCheckBox: CheckBox
+    private lateinit var disableBuiltInWatchtowerCheckBox: CheckBox
+    private lateinit var watchtowerUrlInput: EditText
+    private lateinit var watchtowerTokenInput: EditText
+    private lateinit var livenessUrlInput: EditText
+    private lateinit var lagToleranceInput: EditText
+    private lateinit var historyStartBlockInput: EditText
+
+    private lateinit var peerMultiaddrInput: EditText
+    private lateinit var savePeerCheckBox: CheckBox
+    private lateinit var connectPeerButton: Button
+    private lateinit var listPeersButton: Button
+
+    private lateinit var payInvoiceInput: EditText
+    private lateinit var trampolineHopsInput: EditText
+    private lateinit var payAmountInput: EditText
+    private lateinit var payMaxFeeInput: EditText
+    private lateinit var payDryRunCheckBox: CheckBox
+    private lateinit var sendPaymentButton: Button
+    private lateinit var listPaymentsButton: Button
+    private lateinit var hopsInfoInput: EditText
+    private lateinit var routerJsonInput: EditText
+    private lateinit var paymentHashInput: EditText
+    private lateinit var buildRouterButton: Button
+    private lateinit var sendWithRouterButton: Button
+    private lateinit var getPaymentButton: Button
+
     private var currentFundingAddress: String? = null
+    private var lastInvoice: String? = null
 
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -262,16 +298,44 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
         }
         newInvoiceButton = Button(this).apply {
-            text = "New invoice"
+            text = "New inv"
             setOnClickListener {
                 val amount = invoiceAmountInput.text?.toString().orEmpty()
                 val description = invoiceDescriptionInput.text?.toString()
-                runRpc("newInvoice") { FiberRuntime.newInvoice(amount, description) }
+                runRpc(
+                    "newInvoice",
+                    onSuccess = { payload ->
+                        val invoice = payload.trim()
+                        if (invoice.isNotEmpty()) {
+                            lastInvoice = invoice
+                        }
+                    },
+                ) { FiberRuntime.newInvoice(amount, description) }
             }
         }
         listChannelsButton = Button(this).apply {
-            text = "List channels"
-            setOnClickListener { runRpc("listChannels") { FiberRuntime.listChannels() } }
+            text = "Channels"
+            setOnClickListener {
+                val includeClosed = includeClosedCheckBox.isChecked
+                runRpc("listChannels") { FiberRuntime.listChannels(includeClosed) }
+            }
+        }
+        includeClosedCheckBox = CheckBox(this).apply {
+            text = "Closed"
+            textSize = 11f
+        }
+        copyInvoiceButton = Button(this).apply {
+            text = "Copy Inv"
+            setOnClickListener {
+                val invoice = lastInvoice
+                if (invoice != null) {
+                    val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(ClipData.newPlainText("Fiber Invoice", invoice))
+                    appendLog("Copied latest invoice to clipboard")
+                } else {
+                    appendLog("No invoice generated yet")
+                }
+            }
         }
         val clearLogButton = Button(this).apply {
             text = "Clear"
@@ -279,8 +343,34 @@ class MainActivity : AppCompatActivity() {
         }
         channelRow.addView(newInvoiceButton, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         channelRow.addView(listChannelsButton, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        channelRow.addView(includeClosedCheckBox, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        channelRow.addView(copyInvoiceButton, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.9f))
         channelRow.addView(clearLogButton, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.7f))
         controlsContainer.addView(channelRow)
+
+        val configPanel = buildConfigPanel()
+        val peersPanel = buildPeersPanel()
+        val payPanel = buildPayPanel()
+
+        val panelToggleRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        panelToggleRow.addView(
+            buildPanelToggleButton("Config", configPanel),
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
+        )
+        panelToggleRow.addView(
+            buildPanelToggleButton("Peers", peersPanel),
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
+        )
+        panelToggleRow.addView(
+            buildPanelToggleButton("Pay", payPanel),
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
+        )
+        controlsContainer.addView(panelToggleRow)
+        controlsContainer.addView(configPanel)
+        controlsContainer.addView(peersPanel)
+        controlsContainer.addView(payPanel)
 
         logView = TextView(this).apply {
             textSize = 11f
@@ -303,8 +393,8 @@ class MainActivity : AppCompatActivity() {
         val controlsScroll = ScrollView(this).apply {
             addView(controlsContainer)
         }
-        root.addView(controlsScroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-        root.addView(logScrollView, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+        root.addView(controlsScroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1.05f))
+        root.addView(logScrollView, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.95f))
         setContentView(root)
 
         FiberNative.addCkbPrepareListener(prepareListener)
@@ -369,12 +459,19 @@ class MainActivity : AppCompatActivity() {
         renderState(FiberRuntime.currentState())
     }
 
-    private fun runRpc(name: String, call: () -> FiberRuntime.NativeResult) {
+    private fun runRpc(
+        name: String,
+        onSuccess: ((String) -> Unit)? = null,
+        call: () -> FiberRuntime.NativeResult,
+    ) {
         rpcExecutor.execute {
             val result = call()
             runOnUiThread {
                 val payload = if (result.success) result.value ?: "" else result.error ?: "unknown error"
                 appendLog("$name -> ${if (result.success) "OK" else "ERROR"}\n$payload")
+                if (result.success && onSuccess != null) {
+                    onSuccess(payload)
+                }
             }
         }
     }
@@ -394,7 +491,327 @@ class MainActivity : AppCompatActivity() {
         balanceButton.isEnabled = snapshot.running
         newInvoiceButton.isEnabled = snapshot.running
         listChannelsButton.isEnabled = snapshot.running
+        connectPeerButton.isEnabled = snapshot.running
+        listPeersButton.isEnabled = snapshot.running
+        sendPaymentButton.isEnabled = snapshot.running
+        listPaymentsButton.isEnabled = snapshot.running
+        buildRouterButton.isEnabled = snapshot.running
+        sendWithRouterButton.isEnabled = snapshot.running
+        getPaymentButton.isEnabled = snapshot.running
         stopButton.isEnabled = snapshot.running
+    }
+
+    private fun buildPanelToggleButton(label: String, panel: LinearLayout): Button =
+        Button(this).apply {
+            text = "$label ▸"
+            setOnClickListener {
+                val expanding = panel.visibility != View.VISIBLE
+                panel.visibility = if (expanding) View.VISIBLE else View.GONE
+                text = if (expanding) "$label ▾" else "$label ▸"
+            }
+        }
+
+    private fun smallInput(hintText: String, password: Boolean = false): EditText =
+        EditText(this).apply {
+            hint = hintText
+            textSize = 11f
+            if (password) {
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            }
+        }
+
+    private fun buildConfigPanel(): LinearLayout {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            setPadding(0, 8, 0, 8)
+        }
+
+        jitLspPubkeyInput = smallInput("jit_lsp_pubkey (66 hex chars)")
+        jitMaxAmountInput = smallInput("jit_max_amount (shannons)")
+        jitMaxOpenFeeInput = smallInput("jit_max_open_fee (shannons)")
+        disableSyncGraphCheckBox = CheckBox(this).apply {
+            text = "sync_network_graph = false"
+            textSize = 11f
+        }
+        disableBuiltInWatchtowerCheckBox = CheckBox(this).apply {
+            text = "disable_built_in_watchtower = true"
+            textSize = 11f
+        }
+        watchtowerUrlInput = smallInput("standalone_watchtower_rpc_url (https://...)")
+        watchtowerTokenInput = smallInput("standalone_watchtower_token (Bearer)", password = true)
+        livenessUrlInput = smallInput("peer_funding_liveness_rpc_url (https://...)")
+        lagToleranceInput = smallInput("operational_lag_tolerance (blocks, e.g. 20)")
+        historyStartBlockInput = smallInput("history_start_block override (0x..., optional)")
+
+        panel.addView(jitLspPubkeyInput)
+        val jitNumsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        jitNumsRow.addView(jitMaxAmountInput, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        jitNumsRow.addView(jitMaxOpenFeeInput, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        panel.addView(jitNumsRow)
+
+        val checkRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        checkRow.addView(disableSyncGraphCheckBox, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        checkRow.addView(disableBuiltInWatchtowerCheckBox, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        panel.addView(checkRow)
+
+        panel.addView(watchtowerUrlInput)
+        panel.addView(watchtowerTokenInput)
+        panel.addView(livenessUrlInput)
+
+        val ckbRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        ckbRow.addView(lagToleranceInput, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        ckbRow.addView(historyStartBlockInput, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        panel.addView(ckbRow)
+
+        val btnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val studioPresetButton = Button(this).apply {
+            text = "Studio Preset"
+            setOnClickListener {
+                val updated = RuntimeConfigStore.studioLspTestnetPreset(readConfigInputs())
+                populateConfigInputs(updated)
+                appendLog("Filled Studio LSP testnet preset in Config form (tap Save Config to apply)")
+            }
+        }
+        val saveConfigButton = Button(this).apply {
+            text = "Save Config"
+            setOnClickListener {
+                val overrides = readConfigInputs()
+                val err = RuntimeConfigStore.validate(overrides)
+                if (err != null) {
+                    appendLog("Config validation ERROR: $err")
+                    return@setOnClickListener
+                }
+                RuntimeConfigStore.save(this@MainActivity, overrides)
+                val syncResult = FiberRuntime.syncConfigFile(this@MainActivity)
+                if (syncResult.success) {
+                    appendLog("Config saved (${RuntimeConfigStore.redactedSummary(overrides)})")
+                    if (overrides.disableBuiltInWatchtower && overrides.standaloneWatchtowerRpcUrl.trim().isEmpty()) {
+                        appendLog("WARNING: disable_built_in_watchtower=true without standalone_watchtower_rpc_url will fail start()")
+                    }
+                    val snap = FiberRuntime.currentState()
+                    if (snap.running || snap.preparing || snap.ckbReady) {
+                        appendLog("Note: node/light-client already active; force-stop or restart process for config changes to take effect")
+                    }
+                } else {
+                    appendLog("Save Config ERROR: ${syncResult.error}")
+                }
+            }
+        }
+        val resetConfigButton = Button(this).apply {
+            text = "Reset Config"
+            setOnClickListener {
+                val cleared = RuntimeConfigStore.reset(this@MainActivity)
+                populateConfigInputs(cleared)
+                val syncResult = FiberRuntime.syncConfigFile(this@MainActivity)
+                appendLog(
+                    if (syncResult.success) {
+                        "Config overrides reset to default asset config"
+                    } else {
+                        "Reset Config ERROR: ${syncResult.error}"
+                    },
+                )
+            }
+        }
+        btnRow.addView(studioPresetButton, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        btnRow.addView(saveConfigButton, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        btnRow.addView(resetConfigButton, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        panel.addView(btnRow)
+
+        populateConfigInputs(RuntimeConfigStore.load(this))
+        return panel
+    }
+
+    private fun populateConfigInputs(overrides: RuntimeConfigStore.RuntimeConfigOverrides) {
+        jitLspPubkeyInput.setText(overrides.jitLspPubkey)
+        jitMaxAmountInput.setText(overrides.jitMaxAmountShannons)
+        jitMaxOpenFeeInput.setText(overrides.jitMaxOpenFeeShannons)
+        disableSyncGraphCheckBox.isChecked = overrides.disableSyncNetworkGraph
+        disableBuiltInWatchtowerCheckBox.isChecked = overrides.disableBuiltInWatchtower
+        watchtowerUrlInput.setText(overrides.standaloneWatchtowerRpcUrl)
+        watchtowerTokenInput.setText(overrides.standaloneWatchtowerToken)
+        livenessUrlInput.setText(overrides.peerFundingLivenessRpcUrl)
+        lagToleranceInput.setText(overrides.operationalLagTolerance)
+        historyStartBlockInput.setText(overrides.historyStartBlock)
+    }
+
+    private fun readConfigInputs(): RuntimeConfigStore.RuntimeConfigOverrides =
+        RuntimeConfigStore.RuntimeConfigOverrides(
+            jitLspPubkey = jitLspPubkeyInput.text?.toString().orEmpty(),
+            jitMaxAmountShannons = jitMaxAmountInput.text?.toString().orEmpty(),
+            jitMaxOpenFeeShannons = jitMaxOpenFeeInput.text?.toString().orEmpty(),
+            disableSyncNetworkGraph = disableSyncGraphCheckBox.isChecked,
+            disableBuiltInWatchtower = disableBuiltInWatchtowerCheckBox.isChecked,
+            standaloneWatchtowerRpcUrl = watchtowerUrlInput.text?.toString().orEmpty(),
+            standaloneWatchtowerToken = watchtowerTokenInput.text?.toString().orEmpty(),
+            peerFundingLivenessRpcUrl = livenessUrlInput.text?.toString().orEmpty(),
+            operationalLagTolerance = lagToleranceInput.text?.toString().orEmpty(),
+            historyStartBlock = historyStartBlockInput.text?.toString().orEmpty(),
+        )
+
+    private fun buildPeersPanel(): LinearLayout {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            setPadding(0, 8, 0, 8)
+        }
+
+        val inputRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        peerMultiaddrInput = smallInput("Peer multiaddr (/ip4/.../p2p/...)").apply {
+            setText(RuntimeConfigStore.STUDIO_LSP_TESTNET_MULTIADDR)
+        }
+        savePeerCheckBox = CheckBox(this).apply {
+            text = "Save"
+            textSize = 11f
+            isChecked = true
+        }
+        inputRow.addView(peerMultiaddrInput, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        inputRow.addView(savePeerCheckBox, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        panel.addView(inputRow)
+
+        val btnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        connectPeerButton = Button(this).apply {
+            text = "Connect Peer"
+            setOnClickListener {
+                val addr = peerMultiaddrInput.text?.toString().orEmpty()
+                val save = savePeerCheckBox.isChecked
+                runRpc("connectPeer") { FiberRuntime.connectPeer(addr, save) }
+            }
+        }
+        listPeersButton = Button(this).apply {
+            text = "List Peers"
+            setOnClickListener {
+                runRpc("listPeers") { FiberRuntime.listPeers() }
+            }
+        }
+        val fillStudioPeerButton = Button(this).apply {
+            text = "Fill Studio LSP"
+            setOnClickListener {
+                peerMultiaddrInput.setText(RuntimeConfigStore.STUDIO_LSP_TESTNET_MULTIADDR)
+            }
+        }
+        btnRow.addView(connectPeerButton, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        btnRow.addView(listPeersButton, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        btnRow.addView(fillStudioPeerButton, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        panel.addView(btnRow)
+        return panel
+    }
+
+    private fun buildPayPanel(): LinearLayout {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            setPadding(0, 8, 0, 8)
+        }
+
+        payInvoiceInput = smallInput("invoice (fibt1...)")
+        trampolineHopsInput = smallInput("trampoline_hops JSON (e.g. [\"032329...\"])")
+        payAmountInput = smallInput("amount CKB (optional)")
+        payMaxFeeInput = smallInput("max fee CKB (optional)")
+        payDryRunCheckBox = CheckBox(this).apply {
+            text = "dry_run"
+            textSize = 11f
+        }
+
+        panel.addView(payInvoiceInput)
+        panel.addView(trampolineHopsInput)
+
+        val payOptionsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        payOptionsRow.addView(payAmountInput, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        payOptionsRow.addView(payMaxFeeInput, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        payOptionsRow.addView(payDryRunCheckBox, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        panel.addView(payOptionsRow)
+
+        val payRow1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        sendPaymentButton = Button(this).apply {
+            text = "Send Payment"
+            setOnClickListener {
+                val invoice = payInvoiceInput.text?.toString()
+                val amount = payAmountInput.text?.toString()
+                val maxFee = payMaxFeeInput.text?.toString()
+                val trampoline = trampolineHopsInput.text?.toString()
+                val dryRun = payDryRunCheckBox.isChecked
+                runRpc(
+                    "sendPayment",
+                    onSuccess = { payload -> updatePaymentHashFromResult(payload) },
+                ) {
+                    FiberRuntime.sendPayment(invoice, null, amount, maxFee, trampoline, dryRun)
+                }
+            }
+        }
+        listPaymentsButton = Button(this).apply {
+            text = "List Payments"
+            setOnClickListener {
+                runRpc("listPayments") { FiberRuntime.listPayments() }
+            }
+        }
+        payRow1.addView(sendPaymentButton, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        payRow1.addView(listPaymentsButton, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        panel.addView(payRow1)
+
+        hopsInfoInput = smallInput("hops_info JSON (for build_router)")
+        routerJsonInput = smallInput("router JSON array (for send_payment_with_router)")
+        paymentHashInput = smallInput("payment_hash (0x... for get_payment)")
+        panel.addView(hopsInfoInput)
+        panel.addView(routerJsonInput)
+        panel.addView(paymentHashInput)
+
+        val payRow2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        buildRouterButton = Button(this).apply {
+            text = "Build Router"
+            setOnClickListener {
+                val hopsJson = hopsInfoInput.text?.toString().orEmpty()
+                val amount = payAmountInput.text?.toString()
+                runRpc(
+                    "buildRouter",
+                    onSuccess = { payload ->
+                        runCatching {
+                            val hops = JSONObject(payload).optJSONArray("router_hops")?.toString()
+                            if (!hops.isNullOrEmpty()) {
+                                routerJsonInput.setText(hops)
+                            }
+                        }
+                    },
+                ) { FiberRuntime.buildRouter(hopsJson, amount) }
+            }
+        }
+        sendWithRouterButton = Button(this).apply {
+            text = "Send w/ Router"
+            setOnClickListener {
+                val router = routerJsonInput.text?.toString().orEmpty()
+                val invoice = payInvoiceInput.text?.toString()
+                val hash = paymentHashInput.text?.toString()
+                val dryRun = payDryRunCheckBox.isChecked
+                runRpc(
+                    "sendPaymentWithRouter",
+                    onSuccess = { payload -> updatePaymentHashFromResult(payload) },
+                ) {
+                    FiberRuntime.sendPaymentWithRouter(router, invoice, hash, dryRun)
+                }
+            }
+        }
+        getPaymentButton = Button(this).apply {
+            text = "Get Payment"
+            setOnClickListener {
+                val hash = paymentHashInput.text?.toString().orEmpty()
+                runRpc("getPayment") { FiberRuntime.getPayment(hash) }
+            }
+        }
+        payRow2.addView(buildRouterButton, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        payRow2.addView(sendWithRouterButton, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        payRow2.addView(getPaymentButton, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        panel.addView(payRow2)
+
+        return panel
+    }
+
+    private fun updatePaymentHashFromResult(payload: String) {
+        runCatching {
+            val hash = JSONObject(payload).optString("payment_hash", "")
+            if (hash.isNotEmpty()) {
+                paymentHashInput.setText(hash)
+            }
+        }
     }
 
     private fun appendLog(message: String) {

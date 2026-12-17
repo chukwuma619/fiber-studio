@@ -1,0 +1,151 @@
+package com.ebube.fiberstudio
+
+import com.ebube.fiberstudio.RuntimeConfigStore.RuntimeConfigOverrides
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class RuntimeConfigStoreTest {
+    private val sampleAssetYaml = """
+        fiber:
+          listening_addr: "/ip4/0.0.0.0/tcp/8228"
+          chain: testnet
+
+        rpc:
+          listening_addr: "127.0.0.1:8227"
+
+        ckb:
+          rpc_url: "https://testnet.ckb.dev/"
+
+        ckb_light_client:
+          history_start_block: "0x1653800"
+          trust_pinned_cell_deps: true
+          peer_funding_liveness_rpc_url: "https://testnet.ckbapp.dev/"
+
+        services:
+          - fiber
+          - rpc
+          - ckb
+    """.trimIndent() + "\n"
+
+    @Test
+    fun emptyOverridesPreserveYamlExactly() {
+        val merged = RuntimeConfigStore.applyOverridesToYaml(
+            sampleAssetYaml,
+            RuntimeConfigOverrides(),
+        )
+        assertEquals(sampleAssetYaml, merged)
+    }
+
+    @Test
+    fun ckbLightClientOverridesReplaceInPlaceWithoutDuplicates() {
+        val overrides = RuntimeConfigOverrides(
+            peerFundingLivenessRpcUrl = "https://my-ckb-node.example.com/",
+            operationalLagTolerance = "20",
+            historyStartBlock = "0x1700000",
+        )
+        val merged = RuntimeConfigStore.applyOverridesToYaml(sampleAssetYaml, overrides)
+
+        assertEquals(1, countKey(merged, "history_start_block"))
+        assertEquals(1, countKey(merged, "peer_funding_liveness_rpc_url"))
+        assertEquals(1, countKey(merged, "operational_lag_tolerance"))
+        assertTrue(merged.contains("  history_start_block: \"0x1700000\"\n"))
+        assertTrue(
+            merged.contains(
+                "  peer_funding_liveness_rpc_url: \"https://my-ckb-node.example.com/\"\n",
+            ),
+        )
+        assertTrue(merged.contains("  operational_lag_tolerance: 20\n"))
+        assertFalse(merged.contains("0x1653800"))
+        assertFalse(merged.contains("testnet.ckbapp.dev"))
+    }
+
+    @Test
+    fun fiberOverridesInsertAllSevenKeysInsideFiberSection() {
+        val overrides = RuntimeConfigOverrides(
+            jitLspPubkey = RuntimeConfigStore.STUDIO_LSP_TESTNET_PUBKEY,
+            jitMaxAmountShannons = "990000000000",
+            jitMaxOpenFeeShannons = "1000000000",
+            disableSyncNetworkGraph = true,
+            disableBuiltInWatchtower = true,
+            standaloneWatchtowerRpcUrl = "https://wt.example.com/",
+            standaloneWatchtowerToken = "secret-bearer-token",
+        )
+        val merged = RuntimeConfigStore.applyOverridesToYaml(sampleAssetYaml, overrides)
+
+        val rpcIndex = merged.indexOf("\nrpc:")
+        assertTrue(rpcIndex > 0)
+        val fiberSection = merged.substring(0, rpcIndex)
+
+        assertTrue(
+            fiberSection.contains(
+                "  jit_lsp_pubkey: \"${RuntimeConfigStore.STUDIO_LSP_TESTNET_PUBKEY}\"",
+            ),
+        )
+        assertTrue(fiberSection.contains("  jit_max_amount: 990000000000"))
+        assertTrue(fiberSection.contains("  jit_max_open_fee: 1000000000"))
+        assertTrue(fiberSection.contains("  sync_network_graph: false"))
+        assertTrue(fiberSection.contains("  disable_built_in_watchtower: true"))
+        assertTrue(
+            fiberSection.contains("  standalone_watchtower_rpc_url: \"https://wt.example.com/\""),
+        )
+        assertTrue(
+            fiberSection.contains("  standalone_watchtower_token: \"secret-bearer-token\""),
+        )
+    }
+
+    @Test
+    fun validationAcceptsValidPresetAndRejectsInvalidInputs() {
+        val valid = RuntimeConfigStore.studioLspTestnetPreset(RuntimeConfigOverrides()).copy(
+            standaloneWatchtowerRpcUrl = "https://wt.example.com/",
+            standaloneWatchtowerToken = "token-123",
+            peerFundingLivenessRpcUrl = "https://ckb.example.com/",
+            historyStartBlock = "0x1653800",
+        )
+        assertNull(RuntimeConfigStore.validate(valid))
+
+        assertNotNull(
+            RuntimeConfigStore.validate(valid.copy(jitLspPubkey = "03abcd")),
+        )
+        assertNotNull(
+            RuntimeConfigStore.validate(valid.copy(jitLspPubkey = "z".repeat(66))),
+        )
+        assertNotNull(
+            RuntimeConfigStore.validate(valid.copy(jitMaxAmountShannons = "10.5")),
+        )
+        assertNotNull(
+            RuntimeConfigStore.validate(valid.copy(operationalLagTolerance = "-1")),
+        )
+        assertNotNull(
+            RuntimeConfigStore.validate(valid.copy(historyStartBlock = "12345")),
+        )
+        assertNotNull(
+            RuntimeConfigStore.validate(valid.copy(standaloneWatchtowerRpcUrl = "ftp://wt.local")),
+        )
+        assertNotNull(
+            RuntimeConfigStore.validate(valid.copy(standaloneWatchtowerToken = "line1\nline2")),
+        )
+    }
+
+    @Test
+    fun redactedSummaryNeverExposesWatchtowerToken() {
+        val secret = "super-secret-watchtower-token-98765"
+        val overrides = RuntimeConfigStore.studioLspTestnetPreset(RuntimeConfigOverrides()).copy(
+            standaloneWatchtowerRpcUrl = "https://wt.example.com/",
+            standaloneWatchtowerToken = secret,
+        )
+        val summary = RuntimeConfigStore.redactedSummary(overrides)
+        assertFalse(summary.contains(secret))
+        assertTrue(summary.contains("standalone_watchtower_token=<set (${secret.length} chars)>"))
+        assertTrue(summary.contains("standalone_watchtower_rpc_url=https://wt.example.com/"))
+
+        val unsetSummary = RuntimeConfigStore.redactedSummary(RuntimeConfigOverrides())
+        assertTrue(unsetSummary.contains("standalone_watchtower_token=<unset>"))
+    }
+
+    private fun countKey(yaml: String, key: String): Int =
+        yaml.lines().count { it.startsWith("  $key:") }
+}
