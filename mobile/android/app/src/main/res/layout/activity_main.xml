@@ -269,7 +269,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
-                        android:text="Generate or import a testnet CKB key below, then sync the light client and start your node."
+                        android:text="Step 1: Generate or import a testnet CKB key below."
                         android:textColor="@color/text_secondary"
                         android:textSize="13sp" />
 
@@ -322,16 +322,7 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="Prepare CKB" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/secondaryStartButton"
-                            style="@style/Widget.Material3.Button.OutlinedButton"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="8dp"
-                            android:text="Start"
-                            android:visibility="gone" />
+                            android:text="Start Node" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/cancelPrepareButton"
@@ -726,7 +717,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
-                        android:text="Create a Fiber invoice to receive CKB (supports 0-CKB JIT receive when Studio Preset is applied)."
+                        android:text="Create a Fiber invoice to receive CKB. Studio Testnet LSP &amp; 0-CKB JIT receiving are pre-configured out of the box."
                         android:textColor="@color/text_secondary"
                         android:textSize="12sp" />
 
@@ -1316,7 +1307,7 @@
                             android:paddingTop="2dp"
                             android:paddingEnd="8dp"
                             android:paddingBottom="2dp"
-                            android:text="Default"
+                            android:text="Studio LSP"
                             android:textColor="@color/text_secondary"
                             android:textSize="11sp" />
 
@@ -1350,7 +1341,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
                             android:layout_marginBottom="8dp"
-                            android:text="Sets Studio LSP JIT pubkey/limits, disables heavy network graph sync, and keeps built-in watchtower enabled. Restart app after saving."
+                            android:text="Studio Testnet LSP, JIT channels, and 20-block lag tolerance are already built into the default config. Only edit below if you want custom overrides or an external watchtower."
                             android:textColor="@color/text_tertiary"
                             android:textSize="11sp" />
 

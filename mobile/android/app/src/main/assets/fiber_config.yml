@@ -8,6 +8,7 @@ fiber:
   # Disable automatic peer reconnect backoff after disconnects.
   # enable_peer_reconnect_backoff: true
   bootnode_addrs:
+    - "/ip4/89.167.51.39/tcp/8228/p2p/QmbR399QwPLJTfW8QE3LukD1f5aHZENqw6CkaT2AYhZZZS"
     - "/ip4/54.179.226.154/tcp/8228/p2p/Qmes1EBD4yNo9Ywkfe6eRw9tG1nVNGLDmMud1xJMsoYFKy"
     - "/ip4/16.163.7.105/tcp/8228/p2p/QmdyQWjPtbK4NWWsvy8s69NGJaQULwgeQDT5ZpNDrTNaeV"
   announce_listening_addr: true
@@ -16,6 +17,10 @@ fiber:
     # If you want to announce your fiber node public address to the network, you need to add the address here, please change the ip to your public ip accordingly.
     # - "/ip4/YOUR-FIBER-NODE-PUBLIC-IP/tcp/8228"
   chain: testnet
+  jit_lsp_pubkey: "0323292c86026e71a3a70d2b1ca5a43dee8f1d6bc3deb990c78799eafa2f71fe1e"
+  jit_max_amount: 990000000000
+  jit_max_open_fee: 1000000000
+  sync_network_graph: false
 
   ## SOCKS5 proxy settings
   ## Uncomment to route all outbound P2P connections through a SOCKS5 proxy (e.g. Tor).
@@ -104,12 +109,12 @@ ckb:
 
 # Public-testnet demo scan origin. Contract and UDT cell_deps above are pinned
 # to their current testnet outpoints with trust_pinned_cell_deps enabled, so
-# fresh wallets only need to scan their funding lock near tip (0x1653800,
-# ~1,000 blocks before tip 0x1653be2). If you import a wallet that received cells
+# fresh wallets only need to scan their funding lock near tip (0x165a400,
+# ~1,200 blocks before tip 0x165a8cc). If you import a wallet that received cells
 # before this block, move it back to the wallet's earliest relevant block (or
 # use 0x0 for a full recovery scan).
 ckb_light_client:
-  history_start_block: "0x1653800"
+  history_start_block: "0x165a400"
   trust_pinned_cell_deps: true
   operational_lag_tolerance: 20
   # Used only as a live/dead reference for untracked peer funding inputs.

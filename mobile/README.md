@@ -15,11 +15,10 @@ Pre-built Android APKs are published as **Pre-releases** under tags starting wit
 
 1. Download `fiber-studio-android-<tag>-arm64-v8a.apk` on an `arm64-v8a` Android device (Android 7.0+).
 2. Open the APK and allow **Install unknown apps** if prompted.
-3. Launch **Fiber Studio**:
+3. Launch **Fiber Studio** (Studio Testnet LSP and 0-CKB JIT channels are pre-configured out of the box):
    - **Wallet**: Tap **Generate Testnet Key** (or import a 32-byte testnet hex key).
-   - **Config (optional for 0-CKB JIT receive)**: Open **Config & JIT Preset** → **Apply Studio LSP Preset** → **Save Config**, then force-stop and reopen the app.
-   - **Node & Sync**: Tap **Prepare CKB** (~1.5–2.5 min on first cold sync, ~16–20 s on warm restart), then **Start Node**.
-   - **Peers / Receive / Pay**: Open **Peers** → **Connect Studio Testnet LSP**, then create invoices (with QR code) in **Receive** or pay `fibt1…` invoices in **Pay**.
+   - **Node & Sync**: Tap **Start Node** — the first cold sync takes ~1–2 min (~16–20 s on warm restart), then the node starts and connects to Studio Testnet LSP automatically.
+   - **Receive / Pay**: Use **Receive** to create & share an invoice (with QR code) right away, or **Pay** to pay `fibt1…` invoices. Open **Config & JIT Preset** only if you want custom overrides or an external watchtower.
 
 ## Pinning & Fetching Libraries
 

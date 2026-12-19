@@ -138,10 +138,9 @@ jobs:
           2. Open the APK and allow **Install unknown apps** if prompted.
 
           ### Quick Start (Testnet)
-          1. Tap **Generate Testnet Key** in **Wallet**.
-          2. *(Optional for 0-CKB JIT receive)* Open **Config & JIT Preset**, tap **Apply Studio LSP Preset**, tap **Save Config**, and restart the app.
-          3. Tap **Prepare CKB** (~1.5–2.5 min on first cold sync) and then **Start Node**.
-          4. Open **Peers** and tap **Connect Studio Testnet LSP**, then use **Receive** (with QR code) or **Pay**.
+          1. Tap **Generate Testnet Key** in **Wallet** (or import a testnet key).
+          2. Tap **Start Node** (first sync takes ~1–2 min, then the node starts and connects to Studio Testnet LSP automatically).
+          3. Use **Receive** to create & share an invoice (0-CKB JIT receive works out of the box) or **Pay** to send CKB.
 
           ### Verify Checksum
           Compare the APK against `SHA256SUMS.txt` after downloading.

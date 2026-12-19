@@ -10,6 +10,8 @@ import android.content.pm.PackageManager
 import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.MotionEvent
 import android.view.View
 import android.widget.Button
@@ -37,7 +39,14 @@ import java.util.concurrent.Executors
 
 class MainActivity : AppCompatActivity() {
     private val rpcExecutor = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val timeFormat = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
+
+    private val pendingEventRefresh = Runnable {
+        if (FiberRuntime.currentState().running) {
+            refreshAllNodeData()
+        }
+    }
 
     private lateinit var mainScrollView: ScrollView
     private lateinit var headerVersionText: TextView
@@ -51,7 +60,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var syncProgressBar: LinearProgressIndicator
     private lateinit var syncProgressDetail: TextView
     private lateinit var primaryLifecycleButton: Button
-    private lateinit var secondaryStartButton: Button
     private lateinit var cancelPrepareButton: Button
     private lateinit var refreshOverviewButton: Button
     private lateinit var metricsContainer: View
@@ -194,6 +202,10 @@ class MainActivity : AppCompatActivity() {
     private val eventListener = FiberNative.NativeEventListener { eventJson ->
         runOnUiThread {
             appendLog("event: $eventJson")
+            if (shouldRefreshForEvent(eventJson)) {
+                mainHandler.removeCallbacks(pendingEventRefresh)
+                mainHandler.postDelayed(pendingEventRefresh, EVENT_REFRESH_DEBOUNCE_MS)
+            }
         }
     }
 
@@ -236,6 +248,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        mainHandler.removeCallbacks(pendingEventRefresh)
         FiberNative.removeCkbPrepareListener(prepareListener)
         FiberNative.removeNativeEventListener(eventListener)
         FiberNodeService.removeActionListener(serviceActionListener)
@@ -257,7 +270,6 @@ class MainActivity : AppCompatActivity() {
         syncProgressBar = findViewById(R.id.syncProgressBar)
         syncProgressDetail = findViewById(R.id.syncProgressDetail)
         primaryLifecycleButton = findViewById(R.id.primaryLifecycleButton)
-        secondaryStartButton = findViewById(R.id.secondaryStartButton)
         cancelPrepareButton = findViewById(R.id.cancelPrepareButton)
         refreshOverviewButton = findViewById(R.id.refreshOverviewButton)
         metricsContainer = findViewById(R.id.metricsContainer)
@@ -432,19 +444,12 @@ class MainActivity : AppCompatActivity() {
             } else if (snap.running) {
                 appendLog("Calling fiber_stop via foreground service...")
                 FiberNodeService.stopNode(this)
-            } else if (snap.ckbReady) {
-                appendLog("Calling fiber_start via foreground service...")
-                FiberNodeService.startNode(this)
             } else {
                 walletBirthdayStartBlock = null
                 lastPrepareProgress = null
-                appendLog("Calling fiber_prepare_ckb via foreground service...")
-                FiberNodeService.prepareCkb(this)
+                appendLog("Calling startWithSync (prepare + auto-start) via foreground service...")
+                FiberNodeService.startWithSync(this)
             }
-        }
-        secondaryStartButton.setOnClickListener {
-            appendLog("Calling fiber_start via foreground service...")
-            FiberNodeService.startNode(this)
         }
         cancelPrepareButton.setOnClickListener {
             appendLog("Calling fiber_cancel_prepare_ckb via foreground service...")
@@ -855,44 +860,32 @@ class MainActivity : AppCompatActivity() {
         headerStatusPill.setTextColor(ContextCompat.getColor(this, pillTextColor))
 
         nodeGuidanceText.text = when {
-            !hasKey -> "Step 1: Generate or import a testnet CKB key in the Wallet card below."
+            !hasKey -> "Step 1: Generate or import a testnet CKB key below."
             snapshot.cancelling -> "Cancelling CKB light client preparation…"
-            snapshot.preparing -> "Step 2: Syncing embedded CKB light client (first sync takes ~1.5–2.5 min)."
-            snapshot.ckbReady && !snapshot.running -> "Light client is synced. Tap Start Node to launch Fiber."
-            snapshot.running -> "Fiber node is running in the foreground. Use Receive, Pay, Channels, or Peers below."
-            else -> "Step 2: Tap Prepare CKB to sync the light client, or Start directly if already synced."
+            snapshot.preparing -> "Syncing embedded CKB light client… Node will start automatically once synced."
+            snapshot.running -> "Node is running and connected to Fiber testnet. Share an invoice in Receive or send in Pay."
+            else -> "Step 2: Tap Start Node. First sync takes ~1–2 min, then the node starts and connects to Studio Testnet LSP automatically."
         }
 
         if (!hasKey) {
             primaryLifecycleButton.text = "Generate Testnet Key"
             primaryLifecycleButton.isEnabled = true
-            secondaryStartButton.visibility = View.GONE
             cancelPrepareButton.visibility = View.GONE
             refreshOverviewButton.visibility = View.GONE
         } else if (snapshot.running) {
             primaryLifecycleButton.text = "Stop Node"
             primaryLifecycleButton.isEnabled = true
-            secondaryStartButton.visibility = View.GONE
             cancelPrepareButton.visibility = View.GONE
             refreshOverviewButton.visibility = View.VISIBLE
         } else if (snapshot.preparing || snapshot.cancelling) {
             primaryLifecycleButton.text = if (snapshot.cancelling) "Cancelling…" else "Syncing…"
             primaryLifecycleButton.isEnabled = false
-            secondaryStartButton.visibility = View.GONE
             cancelPrepareButton.visibility = View.VISIBLE
             cancelPrepareButton.isEnabled = snapshot.preparing && !snapshot.cancelling
             refreshOverviewButton.visibility = View.GONE
-        } else if (snapshot.ckbReady) {
+        } else {
             primaryLifecycleButton.text = "Start Node"
             primaryLifecycleButton.isEnabled = true
-            secondaryStartButton.visibility = View.GONE
-            cancelPrepareButton.visibility = View.GONE
-            refreshOverviewButton.visibility = View.GONE
-        } else {
-            primaryLifecycleButton.text = "Prepare CKB"
-            primaryLifecycleButton.isEnabled = true
-            secondaryStartButton.visibility = View.VISIBLE
-            secondaryStartButton.isEnabled = true
             cancelPrepareButton.visibility = View.GONE
             refreshOverviewButton.visibility = View.GONE
         }
@@ -1027,7 +1020,7 @@ class MainActivity : AppCompatActivity() {
         if (channels.isEmpty()) {
             metricChannelValue.text = "0 CKB"
             renderChannelsEmpty(
-                "No channels yet. Connect to Studio Testnet LSP, apply the Studio Preset in Config, and receive a payment to open a 0-CKB JIT channel.",
+                "No channels yet. Create and share an invoice in Receive to open a 0-CKB JIT channel automatically via Studio Testnet LSP.",
             )
             return
         }
@@ -1286,8 +1279,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateConfigStatusBadge(overrides: RuntimeConfigStore.RuntimeConfigOverrides) {
         val isPresetOrCustom = overrides != RuntimeConfigStore.RuntimeConfigOverrides()
-        configStatusBadge.text = if (isPresetOrCustom) "Customized" else "Default"
+        configStatusBadge.text = if (isPresetOrCustom) "Customized" else "Studio LSP"
     }
+
+    private fun shouldRefreshForEvent(eventJson: String): Boolean =
+        REFRESH_EVENTS.any { eventJson.contains(it) }
 
     private fun runRpc(
         name: String,
@@ -1346,5 +1342,18 @@ class MainActivity : AppCompatActivity() {
                 logScrollView.fullScroll(ScrollView.FOCUS_DOWN)
             }
         }
+    }
+
+    companion object {
+        private const val EVENT_REFRESH_DEBOUNCE_MS = 1500L
+        private val REFRESH_EVENTS = listOf(
+            "NetworkStarted",
+            "PeerConnected",
+            "PeerDisconnected",
+            "ChannelCreated",
+            "ChannelReady",
+            "ChannelClosed",
+            "PreimageRemoved",
+        )
     }
 }

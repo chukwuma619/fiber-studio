@@ -164,6 +164,42 @@ class RuntimeConfigStoreTest {
         assertEquals("keep-me", preset.standaloneWatchtowerToken)
     }
 
+    @Test
+    fun fiberOverridesReplaceBakedInDefaultsWithoutDuplicates() {
+        val bakedInYaml = """
+            fiber:
+              listening_addr: "/ip4/0.0.0.0/tcp/8228"
+              chain: testnet
+              jit_lsp_pubkey: "${RuntimeConfigStore.STUDIO_LSP_TESTNET_PUBKEY}"
+              jit_max_amount: 990000000000
+              jit_max_open_fee: 1000000000
+              sync_network_graph: false
+
+            rpc:
+              listening_addr: "127.0.0.1:8227"
+        """.trimIndent() + "\n"
+
+        val customPubkey = "02" + "ab".repeat(32)
+        val merged = RuntimeConfigStore.applyOverridesToYaml(
+            bakedInYaml,
+            RuntimeConfigOverrides(
+                jitLspPubkey = customPubkey,
+                jitMaxAmountShannons = "500000000000",
+                jitMaxOpenFeeShannons = "200000000",
+                disableSyncNetworkGraph = true,
+            ),
+        )
+
+        assertEquals(1, countKey(merged, "jit_lsp_pubkey"))
+        assertEquals(1, countKey(merged, "jit_max_amount"))
+        assertEquals(1, countKey(merged, "jit_max_open_fee"))
+        assertEquals(1, countKey(merged, "sync_network_graph"))
+        assertTrue(merged.contains("  jit_lsp_pubkey: \"$customPubkey\"\n"))
+        assertTrue(merged.contains("  jit_max_amount: 500000000000\n"))
+        assertTrue(merged.contains("  jit_max_open_fee: 200000000\n"))
+        assertFalse(merged.contains(RuntimeConfigStore.STUDIO_LSP_TESTNET_PUBKEY))
+    }
+
     private fun countKey(yaml: String, key: String): Int =
         yaml.lines().count { it.startsWith("  $key:") }
 }
