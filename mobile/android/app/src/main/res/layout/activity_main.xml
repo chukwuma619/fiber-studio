@@ -717,7 +717,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
-                        android:text="Create a Fiber invoice to receive CKB. Studio Testnet LSP &amp; 0-CKB JIT receiving are pre-configured out of the box."
+                        android:text="Create a Fiber invoice to receive CKB. Free Studio LSP JIT receiving works with standard Fiber v0.11+ wallets, or enable Standard mode for direct channels."
                         android:textColor="@color/text_secondary"
                         android:textSize="12sp" />
 
@@ -748,6 +748,14 @@
                             android:text="test"
                             android:textSize="14sp" />
                     </LinearLayout>
+
+                    <CheckBox
+                        android:id="@+id/standardInvoiceCheckBox"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="Standard invoice (no JIT / trampoline — for direct channels &amp; all Fiber nodes)"
+                        android:textSize="12sp" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/newInvoiceButton"
@@ -1344,6 +1352,13 @@
                             android:text="Studio Testnet LSP, JIT channels, and 20-block lag tolerance are already built into the default config. Only edit below if you want custom overrides or an external watchtower."
                             android:textColor="@color/text_tertiary"
                             android:textSize="11sp" />
+
+                        <CheckBox
+                            android:id="@+id/disableJitCheckBox"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="Disable JIT channels (standard Fiber node only)"
+                            android:textSize="12sp" />
 
                         <EditText
                             android:id="@+id/jitLspPubkeyInput"

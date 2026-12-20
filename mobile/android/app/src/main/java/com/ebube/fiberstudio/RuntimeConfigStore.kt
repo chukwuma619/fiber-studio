@@ -11,6 +11,7 @@ object RuntimeConfigStore {
     const val STUDIO_WATCHTOWER_TESTNET_URL = "https://watchtower.backr.site"
 
     private const val PREFS_NAME = "fiber_runtime_config"
+    private const val KEY_DISABLE_JIT = "disable_jit"
     private const val KEY_JIT_LSP_PUBKEY = "jit_lsp_pubkey"
     private const val KEY_JIT_MAX_AMOUNT_SHANNONS = "jit_max_amount_shannons"
     private const val KEY_JIT_MAX_OPEN_FEE_SHANNONS = "jit_max_open_fee_shannons"
@@ -29,6 +30,7 @@ object RuntimeConfigStore {
     private val HEX_BLOCK_REGEX = Regex("""^0x[0-9a-fA-F]+$""")
 
     data class RuntimeConfigOverrides(
+        val disableJit: Boolean = false,
         val jitLspPubkey: String = "",
         val jitMaxAmountShannons: String = "",
         val jitMaxOpenFeeShannons: String = "",
@@ -43,6 +45,7 @@ object RuntimeConfigStore {
 
     fun studioLspTestnetPreset(existing: RuntimeConfigOverrides): RuntimeConfigOverrides =
         existing.copy(
+            disableJit = false,
             jitLspPubkey = STUDIO_LSP_TESTNET_PUBKEY,
             jitMaxAmountShannons = "990000000000",
             jitMaxOpenFeeShannons = "1000000000",
@@ -122,15 +125,22 @@ object RuntimeConfigStore {
     }
 
     fun applyOverridesToYaml(baseYaml: String, overrides: RuntimeConfigOverrides): String {
+        val removedFiberKeys = if (overrides.disableJit) {
+            setOf(KEY_JIT_LSP_PUBKEY, "jit_max_amount", "jit_max_open_fee")
+        } else {
+            emptySet()
+        }
         val fiberOverrides = linkedMapOf<String, String>()
-        overrides.jitLspPubkey.trim().takeIf { it.isNotEmpty() }?.let {
-            fiberOverrides["jit_lsp_pubkey"] = yamlQuote(it)
-        }
-        overrides.jitMaxAmountShannons.trim().takeIf { it.isNotEmpty() }?.let {
-            fiberOverrides["jit_max_amount"] = it
-        }
-        overrides.jitMaxOpenFeeShannons.trim().takeIf { it.isNotEmpty() }?.let {
-            fiberOverrides["jit_max_open_fee"] = it
+        if (!overrides.disableJit) {
+            overrides.jitLspPubkey.trim().takeIf { it.isNotEmpty() }?.let {
+                fiberOverrides["jit_lsp_pubkey"] = yamlQuote(it)
+            }
+            overrides.jitMaxAmountShannons.trim().takeIf { it.isNotEmpty() }?.let {
+                fiberOverrides["jit_max_amount"] = it
+            }
+            overrides.jitMaxOpenFeeShannons.trim().takeIf { it.isNotEmpty() }?.let {
+                fiberOverrides["jit_max_open_fee"] = it
+            }
         }
         if (overrides.disableSyncNetworkGraph) {
             fiberOverrides["sync_network_graph"] = "false"
@@ -164,7 +174,7 @@ object RuntimeConfigStore {
             sectionMap["ckb_light_client"] = lightClientOverrides
         }
 
-        if (sectionMap.isEmpty()) {
+        if (sectionMap.isEmpty() && removedFiberKeys.isEmpty()) {
             return baseYaml
         }
 
@@ -197,20 +207,21 @@ object RuntimeConfigStore {
             }
 
             if (currentSection != null) {
-                val overridesForSection = sectionMap[currentSection]
-                if (overridesForSection != null) {
-                    val keyMatch = SECTION_KEY_REGEX.matchEntire(line)
-                    if (keyMatch != null) {
-                        val key = keyMatch.groupValues[1]
-                        val replacement = overridesForSection[key]
-                        if (replacement != null) {
-                            val emitted =
-                                emittedKeysBySection.getOrPut(currentSection) { mutableSetOf() }
-                            if (emitted.add(key)) {
-                                outputLines.add("  $key: $replacement")
-                            }
-                            continue
+                val keyMatch = SECTION_KEY_REGEX.matchEntire(line)
+                if (keyMatch != null) {
+                    val key = keyMatch.groupValues[1]
+                    if (currentSection == "fiber" && key in removedFiberKeys) {
+                        continue
+                    }
+                    val overridesForSection = sectionMap[currentSection]
+                    val replacement = overridesForSection?.get(key)
+                    if (replacement != null) {
+                        val emitted =
+                            emittedKeysBySection.getOrPut(currentSection) { mutableSetOf() }
+                        if (emitted.add(key)) {
+                            outputLines.add("  $key: $replacement")
                         }
+                        continue
                     }
                 }
             }
@@ -237,14 +248,18 @@ object RuntimeConfigStore {
 
     fun redactedSummary(overrides: RuntimeConfigOverrides): String {
         val parts = mutableListOf<String>()
-        overrides.jitLspPubkey.trim().takeIf { it.isNotEmpty() }?.let {
-            parts.add("jit_lsp_pubkey=$it")
-        }
-        overrides.jitMaxAmountShannons.trim().takeIf { it.isNotEmpty() }?.let {
-            parts.add("jit_max_amount=$it")
-        }
-        overrides.jitMaxOpenFeeShannons.trim().takeIf { it.isNotEmpty() }?.let {
-            parts.add("jit_max_open_fee=$it")
+        if (overrides.disableJit) {
+            parts.add("disable_jit=true")
+        } else {
+            overrides.jitLspPubkey.trim().takeIf { it.isNotEmpty() }?.let {
+                parts.add("jit_lsp_pubkey=$it")
+            }
+            overrides.jitMaxAmountShannons.trim().takeIf { it.isNotEmpty() }?.let {
+                parts.add("jit_max_amount=$it")
+            }
+            overrides.jitMaxOpenFeeShannons.trim().takeIf { it.isNotEmpty() }?.let {
+                parts.add("jit_max_open_fee=$it")
+            }
         }
         if (overrides.disableSyncNetworkGraph) {
             parts.add("sync_network_graph=false")
@@ -278,6 +293,7 @@ object RuntimeConfigStore {
     fun load(context: Context): RuntimeConfigOverrides {
         val prefs = prefs(context)
         return RuntimeConfigOverrides(
+            disableJit = prefs.getBoolean(KEY_DISABLE_JIT, false),
             jitLspPubkey = prefs.getString(KEY_JIT_LSP_PUBKEY, "") ?: "",
             jitMaxAmountShannons = prefs.getString(KEY_JIT_MAX_AMOUNT_SHANNONS, "") ?: "",
             jitMaxOpenFeeShannons = prefs.getString(KEY_JIT_MAX_OPEN_FEE_SHANNONS, "") ?: "",
@@ -297,6 +313,7 @@ object RuntimeConfigStore {
     fun save(context: Context, overrides: RuntimeConfigOverrides) {
         prefs(context)
             .edit()
+            .putBoolean(KEY_DISABLE_JIT, overrides.disableJit)
             .putString(KEY_JIT_LSP_PUBKEY, overrides.jitLspPubkey.trim())
             .putString(KEY_JIT_MAX_AMOUNT_SHANNONS, overrides.jitMaxAmountShannons.trim())
             .putString(KEY_JIT_MAX_OPEN_FEE_SHANNONS, overrides.jitMaxOpenFeeShannons.trim())

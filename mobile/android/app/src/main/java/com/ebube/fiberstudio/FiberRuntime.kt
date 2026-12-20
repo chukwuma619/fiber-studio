@@ -320,14 +320,27 @@ object FiberRuntime {
     fun listChannels(includeClosed: Boolean = false): NativeResult =
         callRunning { FiberNative.nativeListChannels(includeClosed) }
 
-    fun newInvoice(amountCkb: String, description: String?): NativeResult {
+    fun newInvoice(
+        amountCkb: String,
+        description: String?,
+        allowTrampolineRouting: Boolean? = null,
+    ): NativeResult {
         val amountHex = try {
             ckbDecimalToShannonsHex(amountCkb)
         } catch (err: IllegalArgumentException) {
             return NativeResult.error(err.message ?: "invalid CKB amount")
         }
+        val allowTrampolineMode = when (allowTrampolineRouting) {
+            null -> -1
+            false -> 0
+            true -> 1
+        }
         return callRunning {
-            FiberNative.nativeNewInvoice(amountHex, description?.trim()?.takeIf { it.isNotEmpty() })
+            FiberNative.nativeNewInvoice(
+                amountHex,
+                description?.trim()?.takeIf { it.isNotEmpty() },
+                allowTrampolineMode,
+            )
         }
     }
 

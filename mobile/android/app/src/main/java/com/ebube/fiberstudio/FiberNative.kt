@@ -97,7 +97,11 @@ object FiberNative {
     external fun nativeListChannels(includeClosed: Boolean): String
 
     @JvmStatic
-    external fun nativeNewInvoice(amountHex: String, description: String?): String
+    external fun nativeNewInvoice(
+        amountHex: String,
+        description: String?,
+        allowTrampolineMode: Int,
+    ): String
 
     @JvmStatic
     external fun nativeConnectPeer(address: String, save: Boolean): String

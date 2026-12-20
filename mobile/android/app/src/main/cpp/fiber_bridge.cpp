@@ -436,7 +436,8 @@ Java_com_ebube_fiberstudio_FiberNative_nativeNewInvoice(
         JNIEnv *env,
         jclass,
         jstring amount_hex,
-        jstring description) {
+        jstring description,
+        jint allow_trampoline_mode) {
     std::lock_guard<std::mutex> lock(fiber_mutex);
     if (fiber_handle == nullptr) {
         return to_java_string(env, "ERROR\nFiber newInvoice failed: node is not running");
@@ -454,6 +455,10 @@ Java_com_ebube_fiberstudio_FiberNative_nativeNewInvoice(
     }
     options.description = description_chars.c_str();
     options.currency = FIBER_INVOICE_CURRENCY_DEFAULT;
+    if (allow_trampoline_mode >= 0) {
+        options.has_allow_trampoline_routing = 1;
+        options.allow_trampoline_routing = allow_trampoline_mode != 0 ? 1 : 0;
+    }
 
     char *invoice_address = nullptr;
     FiberFfiStatus result = fiber_new_invoice(fiber_handle, &options, &invoice_address);

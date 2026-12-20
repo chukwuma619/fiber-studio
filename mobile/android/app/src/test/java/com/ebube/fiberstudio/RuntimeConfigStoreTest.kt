@@ -200,6 +200,39 @@ class RuntimeConfigStoreTest {
         assertFalse(merged.contains(RuntimeConfigStore.STUDIO_LSP_TESTNET_PUBKEY))
     }
 
+    @Test
+    fun disableJitRemovesAllJitKeysAndPresetReenables() {
+        val bakedInYaml = """
+            fiber:
+              listening_addr: "/ip4/0.0.0.0/tcp/8228"
+              bootnode_addrs:
+                - "${RuntimeConfigStore.STUDIO_LSP_TESTNET_MULTIADDR}"
+              chain: testnet
+              jit_lsp_pubkey: "${RuntimeConfigStore.STUDIO_LSP_TESTNET_PUBKEY}"
+              jit_max_amount: 990000000000
+              jit_max_open_fee: 1000000000
+              sync_network_graph: false
+
+            rpc:
+              listening_addr: "127.0.0.1:8227"
+        """.trimIndent() + "\n"
+
+        val disabledOverrides = RuntimeConfigOverrides(disableJit = true)
+        val merged = RuntimeConfigStore.applyOverridesToYaml(bakedInYaml, disabledOverrides)
+
+        assertEquals(0, countKey(merged, "jit_lsp_pubkey"))
+        assertEquals(0, countKey(merged, "jit_max_amount"))
+        assertEquals(0, countKey(merged, "jit_max_open_fee"))
+        assertTrue(merged.contains(RuntimeConfigStore.STUDIO_LSP_TESTNET_MULTIADDR))
+        assertTrue(merged.contains("  chain: testnet\n"))
+        assertTrue(merged.contains("  sync_network_graph: false\n"))
+        assertTrue(RuntimeConfigStore.redactedSummary(disabledOverrides).contains("disable_jit=true"))
+
+        val reenabled = RuntimeConfigStore.studioLspTestnetPreset(disabledOverrides)
+        assertFalse(reenabled.disableJit)
+        assertEquals(RuntimeConfigStore.STUDIO_LSP_TESTNET_PUBKEY, reenabled.jitLspPubkey)
+    }
+
     private fun countKey(yaml: String, key: String): Int =
         yaml.lines().count { it.startsWith("  $key:") }
 }

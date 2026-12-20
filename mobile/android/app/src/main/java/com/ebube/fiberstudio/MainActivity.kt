@@ -92,6 +92,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var cardReceive: View
     private lateinit var invoiceAmountInput: EditText
     private lateinit var invoiceDescriptionInput: EditText
+    private lateinit var standardInvoiceCheckBox: CheckBox
     private lateinit var newInvoiceButton: Button
     private lateinit var invoiceResultGroup: View
     private lateinit var invoiceQrImage: ImageView
@@ -148,6 +149,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var configChevron: TextView
     private lateinit var configContainer: View
     private lateinit var studioPresetButton: Button
+    private lateinit var disableJitCheckBox: CheckBox
     private lateinit var jitLspPubkeyInput: EditText
     private lateinit var jitMaxAmountInput: EditText
     private lateinit var jitMaxOpenFeeInput: EditText
@@ -300,6 +302,7 @@ class MainActivity : AppCompatActivity() {
         cardReceive = findViewById(R.id.cardReceive)
         invoiceAmountInput = findViewById(R.id.invoiceAmountInput)
         invoiceDescriptionInput = findViewById(R.id.invoiceDescriptionInput)
+        standardInvoiceCheckBox = findViewById(R.id.standardInvoiceCheckBox)
         newInvoiceButton = findViewById(R.id.newInvoiceButton)
         invoiceResultGroup = findViewById(R.id.invoiceResultGroup)
         invoiceQrImage = findViewById(R.id.invoiceQrImage)
@@ -353,6 +356,7 @@ class MainActivity : AppCompatActivity() {
         configChevron = findViewById(R.id.configChevron)
         configContainer = findViewById(R.id.configContainer)
         studioPresetButton = findViewById(R.id.studioPresetButton)
+        disableJitCheckBox = findViewById(R.id.disableJitCheckBox)
         jitLspPubkeyInput = findViewById(R.id.jitLspPubkeyInput)
         jitMaxAmountInput = findViewById(R.id.jitMaxAmountInput)
         jitMaxOpenFeeInput = findViewById(R.id.jitMaxOpenFeeInput)
@@ -520,6 +524,7 @@ class MainActivity : AppCompatActivity() {
         newInvoiceButton.setOnClickListener {
             val amount = invoiceAmountInput.text?.toString().orEmpty()
             val description = invoiceDescriptionInput.text?.toString()
+            val allowTrampoline = if (standardInvoiceCheckBox.isChecked) false else null
             runRpc(
                 "newInvoice",
                 onSuccess = { payload ->
@@ -532,7 +537,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 },
                 onError = { err -> toast(err) },
-            ) { FiberRuntime.newInvoice(amount, description) }
+            ) { FiberRuntime.newInvoice(amount, description, allowTrampoline) }
         }
         copyInvoiceButton.setOnClickListener {
             val invoice = lastInvoice
@@ -674,6 +679,9 @@ class MainActivity : AppCompatActivity() {
         // Config
         configHeaderRow.setOnClickListener {
             toggleCardSection(configContainer, configChevron)
+        }
+        disableJitCheckBox.setOnCheckedChangeListener { _, isChecked ->
+            updateJitInputsEnabled(!isChecked)
         }
         studioPresetButton.setOnClickListener {
             val updated = RuntimeConfigStore.studioLspTestnetPreset(readConfigInputs())
@@ -1250,10 +1258,22 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun updateJitInputsEnabled(enabled: Boolean) {
+        jitLspPubkeyInput.isEnabled = enabled
+        jitMaxAmountInput.isEnabled = enabled
+        jitMaxOpenFeeInput.isEnabled = enabled
+        val alpha = if (enabled) 1.0f else 0.5f
+        jitLspPubkeyInput.alpha = alpha
+        jitMaxAmountInput.alpha = alpha
+        jitMaxOpenFeeInput.alpha = alpha
+    }
+
     private fun populateConfigInputs(overrides: RuntimeConfigStore.RuntimeConfigOverrides) {
+        disableJitCheckBox.isChecked = overrides.disableJit
         jitLspPubkeyInput.setText(overrides.jitLspPubkey)
         jitMaxAmountInput.setText(overrides.jitMaxAmountShannons)
         jitMaxOpenFeeInput.setText(overrides.jitMaxOpenFeeShannons)
+        updateJitInputsEnabled(!overrides.disableJit)
         disableSyncGraphCheckBox.isChecked = overrides.disableSyncNetworkGraph
         disableBuiltInWatchtowerCheckBox.isChecked = overrides.disableBuiltInWatchtower
         watchtowerUrlInput.setText(overrides.standaloneWatchtowerRpcUrl)
@@ -1265,6 +1285,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun readConfigInputs(): RuntimeConfigStore.RuntimeConfigOverrides =
         RuntimeConfigStore.RuntimeConfigOverrides(
+            disableJit = disableJitCheckBox.isChecked,
             jitLspPubkey = jitLspPubkeyInput.text?.toString().orEmpty(),
             jitMaxAmountShannons = jitMaxAmountInput.text?.toString().orEmpty(),
             jitMaxOpenFeeShannons = jitMaxOpenFeeInput.text?.toString().orEmpty(),
