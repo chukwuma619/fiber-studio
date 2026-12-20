@@ -735,7 +735,7 @@
                             android:layout_weight="0.4"
                             android:hint="Amount (CKB)"
                             android:inputType="numberDecimal"
-                            android:text="1"
+                            android:text="120"
                             android:textSize="14sp" />
 
                         <EditText
@@ -756,6 +756,15 @@
                         android:layout_marginTop="4dp"
                         android:text="Standard invoice (no JIT / trampoline — for direct channels &amp; all Fiber nodes)"
                         android:textSize="12sp" />
+
+                    <TextView
+                        android:id="@+id/jitFirstReceiveHint"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="First JIT receive (0 CKB): min 110 CKB (100 CKB refundable channel reserve + 2 CKB open fee). Works from any official Fiber v0.11+ wallet."
+                        android:textColor="@color/text_tertiary"
+                        android:textSize="11sp" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/newInvoiceButton"
