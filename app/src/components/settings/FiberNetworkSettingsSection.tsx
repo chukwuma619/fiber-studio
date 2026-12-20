@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import type { NodeSettingsResponse } from "../../lib/fnn/types"
-import { liquidityForNetwork } from "../../lib/liquidity"
+import { defaultHubForNetwork } from "../../lib/public-relays"
 import { Button } from "../ui/button"
 import { Description, Field, FieldGroup, Label } from "../ui/fieldset"
 import { Switch, SwitchField } from "../ui/switch"
@@ -63,13 +63,8 @@ export function FiberNetworkSettingsSection({
     }
   }
 
-  const liquidity = liquidityForNetwork(settings.network)
-  const paymentsValue =
-    liquidity?.mode === "lsp"
-      ? `${liquidity.label} opens a channel when you receive`
-      : liquidity
-        ? `You fund a channel with ${liquidity.label}`
-        : "—"
+  const hub = defaultHubForNetwork(settings.network)
+  const paymentsValue = hub ? "You fund a channel with Fiber" : "—"
 
   const featureValue =
     settings.featureLabels.length > 0

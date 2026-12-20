@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { liquidityForNetwork } from "../liquidity"
-import { getRelay } from "../public-relays"
+import { defaultHubForNetwork, getRelay } from "../public-relays"
 import type { HomeChannel } from "./types"
 import {
   planSendFunding,
@@ -29,7 +28,7 @@ function channel(patch: Partial<HomeChannel> = {}): HomeChannel {
 }
 
 describe("planSendFunding", () => {
-  it("opens a channel with the liquidity service when the wallet can cover the send", () => {
+  it("opens a channel with the default public hub when the wallet can cover the send", () => {
     const plan = planSendFunding({
       network: "testnet",
       amountRaw: 50n * 100_000_000n,
@@ -37,20 +36,19 @@ describe("planSendFunding", () => {
       walletCkb: 5_000,
       assetIsCkb: true,
     })
-    const provider = liquidityForNetwork("testnet")
-    expect(provider?.mode).toBe("lsp")
+    const hub = defaultHubForNetwork("testnet")
+    expect(hub).not.toBeNull()
     expect(plan).toMatchObject({
-      providerLabel: provider?.label,
-      providerPubkey: provider?.pubkey,
-      fundingCkb: sendFundingCkb(50n * 100_000_000n, "lsp"),
+      providerLabel: "Fiber",
+      providerPubkey: hub?.pubkey,
+      fundingCkb: sendFundingCkb(50n * 100_000_000n),
     })
   })
 
-  it("sizes an LSP channel to the payment plus the reserve, and at least 200 CKB", () => {
-    expect(sendFundingCkb(50n * 100_000_000n, "lsp")).toBe(200)
-    expect(sendFundingCkb(1n * 100_000_000n, "lsp")).toBe(200)
-    expect(sendFundingCkb(150n * 100_000_000n, "lsp")).toBe(250)
-    expect(sendFundingCkb(50n * 100_000_000n, "hub")).toBe(1000)
+  it("sizes a hub channel to at least 1000 CKB or the payment plus the reserve", () => {
+    expect(sendFundingCkb(50n * 100_000_000n)).toBe(1000)
+    expect(sendFundingCkb(150n * 100_000_000n)).toBe(1000)
+    expect(sendFundingCkb(1200n * 100_000_000n)).toBe(1300)
   })
 
   it("skips the open when the channel can already spend the amount", () => {

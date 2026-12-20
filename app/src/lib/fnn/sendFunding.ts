@@ -1,8 +1,7 @@
-import { liquidityForNetwork, type LiquidityMode } from "../liquidity"
 import {
   CHANNEL_OPEN_MIN_FUNDING_CKB,
   CHANNEL_RESERVE_CKB,
-  FIBER_MIN_CHANNEL_FUNDING_CKB,
+  defaultHubForNetwork,
 } from "../public-relays"
 import { parseHexU128 } from "./ckbAmount"
 import { requiredWalletCkbForOpen } from "./format"
@@ -18,12 +17,10 @@ export type SendFundingPlan = {
   amountRaw: bigint
 }
 
-export function sendFundingCkb(amountRaw: bigint, mode: LiquidityMode): number {
-  const floor =
-    mode === "lsp" ? FIBER_MIN_CHANNEL_FUNDING_CKB : CHANNEL_OPEN_MIN_FUNDING_CKB
+export function sendFundingCkb(amountRaw: bigint): number {
   const needed = amountRaw + BigInt(CHANNEL_RESERVE_CKB) * SHANNONS_PER_CKB
   const roundedUp = (needed + SHANNONS_PER_CKB - 1n) / SHANNONS_PER_CKB
-  return Math.max(floor, Number(roundedUp))
+  return Math.max(CHANNEL_OPEN_MIN_FUNDING_CKB, Number(roundedUp))
 }
 
 export function planSendFunding(input: {
@@ -35,16 +32,16 @@ export function planSendFunding(input: {
 }): SendFundingPlan | null {
   if (!input.assetIsCkb || input.amountRaw <= 0n) return null
   if (input.spendableRaw >= input.amountRaw) return null
-  const provider = liquidityForNetwork(input.network)
-  if (!provider) return null
+  const hub = defaultHubForNetwork(input.network)
+  if (!hub) return null
   if (input.walletCkb === null) return null
 
-  const fundingCkb = sendFundingCkb(input.amountRaw, provider.mode)
+  const fundingCkb = sendFundingCkb(input.amountRaw)
   if (input.walletCkb < requiredWalletCkbForOpen(fundingCkb)) return null
 
   return {
-    providerLabel: provider.label,
-    providerPubkey: provider.pubkey,
+    providerLabel: "Fiber",
+    providerPubkey: hub.pubkey,
     fundingCkb,
     amountRaw: input.amountRaw,
   }

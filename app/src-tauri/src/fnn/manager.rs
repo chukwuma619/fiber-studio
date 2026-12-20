@@ -12,7 +12,7 @@ use thiserror::Error;
 use crate::state::AppState;
 
 use super::backup;
-use super::liquidity;
+use super::config_write;
 use super::log_store;
 use super::logs::normalize_log_line;
 use super::migration::{self, MigrationDetails};
@@ -68,8 +68,6 @@ pub enum ManagerError {
     Backup(String),
     #[error("failed to update studio metadata: {0}")]
     Studio(String),
-    #[error("failed to apply liquidity config: {0}")]
-    Liquidity(#[from] liquidity::LiquidityError),
 }
 
 pub struct FnnManager {
@@ -427,10 +425,11 @@ impl FnnManager {
             }
         }
 
-        let liquidity_summary = match liquidity::apply_to_data_dir(&data_directory) {
-            Ok(summary) => summary,
-            Err(err) => return Err(self.stop_with(ManagerError::Liquidity(err))),
-        };
+        if let Err(err) = config_write::clear_jit_receiver(&data_directory) {
+            self.append_log(&format!(
+                "warning: could not clear legacy JIT config keys: {err}"
+            ));
+        }
 
         let config_path = data_directory.join("config.yml");
         let log_path = log_store::log_file_path(&data_directory);
@@ -439,7 +438,6 @@ impl FnnManager {
         for line in &prelude_logs {
             self.append_log(line);
         }
-        self.append_log(&liquidity_summary);
         self.append_log("Spawning fnn sidecar…");
 
         let child = match spawn::spawn_with_log_file(

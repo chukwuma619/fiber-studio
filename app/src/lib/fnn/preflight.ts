@@ -66,7 +66,6 @@ export type PreflightInput = {
   snapshot: PreflightSnapshot
   /** Set when the snapshot RPC failed; do not infer graph/channel blockers from an empty snapshot. */
   snapshotError?: string | null
-  serviceOpensInbound?: boolean
 }
 
 const THIN_HEADROOM_CKB_SHANNONS = 1_000_000_000n // 10 CKB
@@ -118,18 +117,7 @@ export function parseDecimalToRaw(
   }
 }
 
-function bindFinding(serviceOpensInbound: boolean) {
-  return (
-    code: PreflightFindingCode,
-    summary?: PreflightSummary,
-    payeePubkey?: string | null,
-    detail?: FindingDetail,
-  ) =>
-    findingForCode(code, summary, payeePubkey, detail, serviceOpensInbound)
-}
-
 export function classifyPreflight(input: PreflightInput): PreflightReport {
-  const finding = bindFinding(input.serviceOpensInbound === true)
   const pathFindError = input.pathFindError
     ? sanitizeRpcError(input.pathFindError)
     : null
@@ -145,8 +133,8 @@ export function classifyPreflight(input: PreflightInput): PreflightReport {
 
   if (pathFindFailed) {
     if (input.snapshotError) {
-      findings.push(finding("path_not_found"))
-      findings.push(finding("snapshot_unavailable"))
+      findings.push(findingForCode("path_not_found"))
+      findings.push(findingForCode("snapshot_unavailable"))
     } else {
       findings.push(...classifyFailure(input, pathFindError ?? ""))
     }
@@ -158,22 +146,18 @@ export function classifyPreflight(input: PreflightInput): PreflightReport {
       findings.push(thinHeadroom)
     }
     if (input.snapshotError) {
-      findings.push(finding("snapshot_unavailable"))
+      findings.push(findingForCode("snapshot_unavailable"))
     }
   }
 
   if (pathFound || findings.length === 0) {
     findings.unshift(
-      finding("route_ready", summary, input.payeePubkey),
+      findingForCode("route_ready", summary, input.payeePubkey),
     )
   }
 
   const status = reportStatus(findings)
-  const primary = selectPrimaryFinding(
-    findings,
-    pathFound,
-    input.serviceOpensInbound === true,
-  )
+  const primary = selectPrimaryFinding(findings, pathFound)
 
   return {
     status,
@@ -187,7 +171,7 @@ function classifyFailure(
   input: PreflightInput,
   pathFindError: string,
 ): PreflightFinding[] {
-  const finding = bindFinding(input.serviceOpensInbound === true)
+  const finding = findingForCode
   const findings: PreflightFinding[] = []
   const payee = input.payeePubkey
   const channels = input.snapshot.channels
@@ -302,7 +286,7 @@ function classifyThinHeadroom(
   input: PreflightInput,
   summary: PreflightSummary,
 ): PreflightFinding | null {
-  const finding = bindFinding(input.serviceOpensInbound === true)
+  const finding = findingForCode
   const amount = input.amountRaw ?? 0n
   if (amount <= 0n) {
     return null
@@ -500,9 +484,7 @@ function reportStatus(findings: PreflightFinding[]): PreflightStatus {
 function selectPrimaryFinding(
   findings: PreflightFinding[],
   pathFound: boolean,
-  serviceOpensInbound: boolean,
 ): PreflightFinding {
-  const finding = bindFinding(serviceOpensInbound)
   const blockers = findings.filter((finding) => finding.severity === "blocker")
   if (blockers[0]) return blockers[0]
 
@@ -513,10 +495,10 @@ function selectPrimaryFinding(
   if (ready) return ready
 
   if (pathFound) {
-    return finding("route_ready")
+    return findingForCode("route_ready")
   }
 
-  return findings[0] ?? finding("path_not_found")
+  return findings[0] ?? findingForCode("path_not_found")
 }
 
 function formatAssetAmount(raw: bigint, symbol: string): string {
@@ -537,7 +519,6 @@ function findingForCode(
   summary?: PreflightSummary,
   payeePubkey?: string | null,
   detail?: FindingDetail,
-  serviceOpensInbound = false,
 ): PreflightFinding {
   switch (code) {
     case "route_ready": {
@@ -565,9 +546,8 @@ function findingForCode(
         title: "Network graph is empty",
         reason:
           "Your node has not synced public Fiber gossip yet, so it cannot discover multi-hop routes.",
-        recommendation: serviceOpensInbound
-          ? "Wait until Fiber finishes connecting to the liquidity service and the network graph appears."
-          : "Connect to a public hub, then wait until the network graph appears.",
+        recommendation:
+          "Connect to a public hub, then wait until the network graph appears.",
         action: { label: "Add funds", href: "/channels?action=open" },
       }
     case "no_ready_channels":
@@ -577,9 +557,8 @@ function findingForCode(
         title: "No spendable balance",
         reason:
           "There is no ready channel with spendable CKB to start this payment.",
-        recommendation: serviceOpensInbound
-          ? "Add funds to open a channel with the liquidity service. Fiber connects automatically, then wait until the channel is ready."
-          : "Add funds to open a channel with a public hub, then wait until it is ready.",
+        recommendation:
+          "Add funds to open a channel with a public hub, then wait until it is ready.",
         action: { label: "Add funds", href: "/channels?action=open" },
       }
     case "channel_not_ready":
@@ -634,9 +613,8 @@ function findingForCode(
         reason: payeePubkey
           ? "This invoice was issued by a node you do not have a channel with, and it is not in the local gossip graph."
           : "The invoice payee pubkey does not match a node you have channeled with.",
-        recommendation: serviceOpensInbound
-          ? "Add funds so this wallet has CKB to send through the liquidity service."
-          : "Ask the recipient for an invoice from a node you already have a channel with, or add funds with a shared hub.",
+        recommendation:
+          "Ask the recipient for an invoice from a node you already have a channel with, or add funds with a shared hub.",
         action: { label: "Add funds", href: "/channels?action=open" },
       }
     case "payee_no_common_relays":
@@ -646,9 +624,8 @@ function findingForCode(
         title: "No shared public relay",
         reason:
           "Your node and the recipient are not connected through a common public hub, so there is no multi-hop path.",
-        recommendation: serviceOpensInbound
-          ? "Both wallets need to be online with the liquidity service. A receive opens its channel when the payment arrives."
-          : "Connect both sides to the same official relay or community hub, then open channels to that hub.",
+        recommendation:
+          "Connect both sides to the same official relay or community hub, then open channels to that hub.",
         action: { label: "Open Network", href: "/network" },
       }
     case "payee_no_inbound_path":
@@ -658,9 +635,8 @@ function findingForCode(
         title: "Receiver has no inbound path",
         reason:
           "The payee does not appear to have a public channel that can accept this payment.",
-        recommendation: serviceOpensInbound
-          ? "Their wallet needs to be online. The liquidity service opens their channel when you pay."
-          : "They need to open a channel to a public hub (or to you) and keep that peer online.",
+        recommendation:
+          "They need to open a channel to a public hub (or to you) and keep that peer online.",
         action: { label: "Open Network", href: "/network" },
       }
     case "thin_liquidity_headroom":
@@ -693,9 +669,7 @@ function findingForCode(
         title: "No route found",
         reason:
           "Fiber could not build a path to the recipient from your local channels and gossip graph.",
-        recommendation: serviceOpensInbound
-          ? "Add funds so your wallet has CKB to send, then try again."
-          : "Add funds with a public hub, then try again.",
+        recommendation: "Add funds with a public hub, then try again.",
         action: { label: "Add funds", href: "/channels?action=open" },
       }
     default: {

@@ -22,13 +22,6 @@ export const PUBLIC_RELAYS: Record<FiberNetwork, PublicRelayNode[]> = MANIFEST
 /** Fiber locks this much in the funding cell: 99 CKB occupied plus 1 CKB for shutdown. */
 export const CHANNEL_RESERVE_CKB = 100
 
-/** Smallest spendable side an LSP will auto-accept. */
-export const LSP_SPENDABLE_MIN_CKB = 100
-
-/** Total funding for that open. Fiber compares the amount left after the reserve. */
-export const FIBER_MIN_CHANNEL_FUNDING_CKB =
-  LSP_SPENDABLE_MIN_CKB + CHANNEL_RESERVE_CKB
-
 export const CHANNEL_OPEN_MIN_FUNDING_CKB = 1000
 
 /** Example third-party public nodes — placeholders for custom mode only. */
@@ -53,6 +46,13 @@ export function getRelay(
     throw new Error(`Relay ${id} not found for ${network}`)
   }
   return relay
+}
+
+export function defaultHubForNetwork(
+  network: string | null | undefined,
+): PublicRelayNode | null {
+  if (network !== "mainnet" && network !== "testnet") return null
+  return getRelay(network, "node1")
 }
 
 export function findRelayByPubkey(

@@ -17,12 +17,9 @@ import type {
 } from "../../lib/fnn/types"
 import { pubkeysEqual } from "../../lib/fnn/relay"
 import {
-  liquidityForNetwork,
-  type LiquidityProvider,
-} from "../../lib/liquidity"
-import {
-  FIBER_MIN_CHANNEL_FUNDING_CKB,
+  defaultHubForNetwork,
   truncatePubkey,
+  type PublicRelayNode,
 } from "../../lib/public-relays"
 import { Badge } from "../ui/badge"
 import { Button } from "../ui/button"
@@ -79,7 +76,7 @@ function describeFunding({
 }: {
   noSavedPeers: boolean
   noConnectedPeers: boolean
-  provider: LiquidityProvider | null
+  provider: PublicRelayNode | null
   connectedToProvider: boolean
   symbol: string
 }): string {
@@ -88,9 +85,6 @@ function describeFunding({
   }
   if (noConnectedPeers) {
     return "None of your peers are connected. Connect a peer on the Network page first, then add funds."
-  }
-  if (provider !== null && provider.mode === "lsp") {
-    return `Fiber connects to ${provider.label} automatically. This moves ${symbol} from your wallet so you can send. ${provider.label} funds a channel when you receive.`
   }
   if (provider !== null && connectedToProvider) {
     return `Move ${symbol} from your wallet into Fiber. About ${CHANNEL_RESERVE_CKB} CKB stays on chain as the cell reserve, plus a small fee.`
@@ -130,7 +124,7 @@ export function OpenChannelDialog({
   const [capacity, setCapacity] = useState("")
   const [validationError, setValidationError] = useState<string | null>(null)
   const [chooseOtherHub, setChooseOtherHub] = useState(false)
-  const provider = liquidityForNetwork(network)
+  const provider = defaultHubForNetwork(network)
 
   const selectedAsset =
     findAssetById(catalog, selectedAssetId) ?? defaultAsset(catalog)
@@ -182,14 +176,12 @@ export function OpenChannelDialog({
   const noSavedPeers = savedPeers.length === 0
   const noConnectedPeers = connectedPeers.length === 0
   const activeProvider = chooseOtherHub ? null : provider
-  const lspMode = activeProvider?.mode === "lsp"
   const providerPeer = activeProvider
     ? (connectedPeers.find((peer) =>
         pubkeysEqual(peer.pubkey, activeProvider.pubkey),
       ) ?? null)
     : null
-  const effectiveMinFundingCkb =
-    lspMode && isCkbChannel ? FIBER_MIN_CHANNEL_FUNDING_CKB : minFundingCkb
+  const effectiveMinFundingCkb = minFundingCkb
   const belowMinimum =
     isCkbChannel &&
     parsedCapacity !== null &&
@@ -198,7 +190,8 @@ export function OpenChannelDialog({
   const submitDisabled =
     isActing ||
     !selectedPubkey ||
-    (!lspMode && (noConnectedPeers || noSavedPeers)) ||
+    noConnectedPeers ||
+    noSavedPeers ||
     walletBalanceUnavailable ||
     belowMinimum === true ||
     insufficientWalletBalance === true
@@ -213,20 +206,9 @@ export function OpenChannelDialog({
     onClearError()
     setSelectedAssetId(CKB_ASSET_ID)
     setChooseOtherHub(false)
-    const defaultPeer =
-      provider?.mode === "lsp"
-        ? provider.pubkey
-        : (providerPeer?.pubkey ?? connectedPeers[0]?.pubkey ?? "")
+    const defaultPeer = providerPeer?.pubkey ?? connectedPeers[0]?.pubkey ?? ""
     setSelectedPubkey(defaultPeer)
-    setCapacity(
-      defaultPeer
-        ? String(
-            provider?.mode === "lsp" && isCkbChannel
-              ? FIBER_MIN_CHANNEL_FUNDING_CKB
-              : minFundingCkb,
-          )
-        : "",
-    )
+    setCapacity(defaultPeer ? String(minFundingCkb) : "")
   }, [
     connectedPeers,
     isCkbChannel,
@@ -239,12 +221,6 @@ export function OpenChannelDialog({
 
   useEffect(() => {
     if (!open) return
-    if (lspMode && activeProvider) {
-      if (selectedPubkey !== activeProvider.pubkey) {
-        setSelectedPubkey(activeProvider.pubkey)
-      }
-      return
-    }
     if (
       selectedPubkey &&
       connectedPeers.some((peer) => peer.pubkey === selectedPubkey)
@@ -252,14 +228,7 @@ export function OpenChannelDialog({
       return
     }
     setSelectedPubkey(providerPeer?.pubkey ?? connectedPeers[0]?.pubkey ?? "")
-  }, [
-    activeProvider,
-    connectedPeers,
-    lspMode,
-    open,
-    providerPeer,
-    selectedPubkey,
-  ])
+  }, [connectedPeers, open, providerPeer, selectedPubkey])
 
   useEffect(() => {
     if (!open || isCkbChannel) return
@@ -328,7 +297,7 @@ export function OpenChannelDialog({
     }
   }
 
-  const usingProvider = lspMode || (activeProvider !== null && providerPeer !== null)
+  const usingProvider = activeProvider !== null && providerPeer !== null
   const capacityLabel = !isCkbChannel
     ? `Channel capacity (${selectedAsset.symbol})`
     : usingProvider
@@ -376,31 +345,10 @@ export function OpenChannelDialog({
 
           <Field>
             <Label>{usingProvider ? "Connection" : "Connected peer"}</Label>
-            {lspMode && activeProvider ? (
+            {activeProvider && providerPeer ? (
               <div className="space-y-2">
                 <Text className="text-sm text-zinc-950 dark:text-white">
-                  {activeProvider.label}
-                </Text>
-                <Description>
-                  Fiber keeps this connection up.
-                </Description>
-                {connectedPeers.some(
-                  (peer) => !pubkeysEqual(peer.pubkey, activeProvider.pubkey),
-                ) ? (
-                  <button
-                    type="button"
-                    className="text-xs font-medium text-zinc-600 underline decoration-zinc-400 underline-offset-2 hover:text-zinc-950 dark:text-zinc-300 dark:hover:text-white"
-                    onClick={() => setChooseOtherHub(true)}
-                    disabled={isActing}
-                  >
-                    Open with another connected peer
-                  </button>
-                ) : null}
-              </div>
-            ) : activeProvider && providerPeer ? (
-              <div className="space-y-2">
-                <Text className="text-sm text-zinc-950 dark:text-white">
-                  {activeProvider.label}
+                  Fiber
                 </Text>
                 {connectedPeers.some(
                   (peer) => !pubkeysEqual(peer.pubkey, providerPeer.pubkey),

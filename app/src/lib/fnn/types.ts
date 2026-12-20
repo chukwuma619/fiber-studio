@@ -1,4 +1,4 @@
-export const FNN_VERSION = "0.10.1"
+export const FNN_VERSION = "0.11.0-rc2"
 
 export type NodeStatusState =
   | { state: "stopped" }

@@ -15,7 +15,6 @@ pub mod graph_index;
 pub mod invoice_display;
 pub mod invoices;
 pub mod keychain;
-pub mod liquidity;
 pub mod log_store;
 pub mod logs;
 pub mod manager;
@@ -35,7 +34,7 @@ pub mod spawn;
 pub mod studio;
 pub mod version;
 
-pub const FNN_VERSION: &str = "0.10.1";
+pub const FNN_VERSION: &str = "0.11.0-rc2";
 
 #[cfg(test)]
 pub(crate) fn unique_temp_dir(prefix: &str) -> std::path::PathBuf {

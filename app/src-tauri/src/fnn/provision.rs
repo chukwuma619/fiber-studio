@@ -24,8 +24,6 @@ pub enum ProvisionError {
     Config(#[from] config::ConfigError),
     #[error("failed to write studio metadata: {0}")]
     Studio(#[from] super::studio::StudioError),
-    #[error("failed to apply liquidity config: {0}")]
-    Liquidity(#[from] super::liquidity::LiquidityError),
 }
 
 #[derive(Debug, Clone)]
@@ -120,7 +118,6 @@ pub fn provision_data_directory(request: &ProvisionRequest) -> Result<(), Provis
         saved_peers,
     );
     write_studio_metadata(data_dir, &metadata)?;
-    super::liquidity::apply_to_data_dir(data_dir)?;
 
     Ok(())
 }
@@ -170,9 +167,7 @@ mod tests {
         let config = fs::read_to_string(dir.join("config.yml")).unwrap();
         assert!(config.contains("chain: testnet"));
         let metadata = crate::fnn::studio::read_studio_metadata(&dir).unwrap();
-        let lsp = crate::fnn::liquidity::service_pubkey("testnet").expect("testnet lsp");
-        assert_eq!(metadata.saved_peers.len(), 3);
-        assert!(metadata.saved_peers.iter().any(|peer| peer.pubkey == lsp));
+        assert_eq!(metadata.saved_peers.len(), 2);
         assert_eq!(
             metadata
                 .saved_peers
@@ -194,14 +189,14 @@ mod tests {
             .pubkey;
         provision_data_directory(&request(&dir, Some("cd"), &official)).unwrap();
         let metadata = crate::fnn::studio::read_studio_metadata(&dir).unwrap();
-        assert_eq!(metadata.saved_peers.len(), 3);
+        assert_eq!(metadata.saved_peers.len(), 2);
         let _ = fs::remove_dir_all(&dir);
 
         let dir = temp_dir();
         let custom = "02".to_string() + &"aa".repeat(32);
         provision_data_directory(&request(&dir, Some("cd"), &custom)).unwrap();
         let metadata = crate::fnn::studio::read_studio_metadata(&dir).unwrap();
-        assert_eq!(metadata.saved_peers.len(), 4);
+        assert_eq!(metadata.saved_peers.len(), 3);
         assert!(metadata
             .saved_peers
             .iter()
