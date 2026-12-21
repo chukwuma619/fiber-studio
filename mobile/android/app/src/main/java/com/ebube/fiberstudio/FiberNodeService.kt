@@ -46,7 +46,9 @@ class FiberNodeService : Service() {
                 updateNotification(getString(R.string.fiber_service_text))
                 val result = FiberRuntime.start(this)
                 notifyActionResult("start", result)
-                if (!result.success && !FiberRuntime.currentState().running) {
+                if (result.success) {
+                    connectDefaultStudioLsp()
+                } else if (!FiberRuntime.currentState().running) {
                     ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
                     stopSelf()
                 }
@@ -134,7 +136,9 @@ class FiberNodeService : Service() {
                         updateNotification(getString(R.string.fiber_service_text))
                         val result = FiberRuntime.start(this)
                         notifyActionResult("start", result)
-                        if (!result.success && !FiberRuntime.currentState().running) {
+                        if (result.success) {
+                            connectDefaultStudioLsp()
+                        } else if (!FiberRuntime.currentState().running) {
                             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
                             stopSelf()
                         }
@@ -155,6 +159,9 @@ class FiberNodeService : Service() {
                     autoStartOnReady.set(false)
                     val result = FiberRuntime.start(this)
                     notifyActionResult("start", result)
+                    if (result.success) {
+                        connectDefaultStudioLsp()
+                    }
                 }
             }
         }
@@ -167,6 +174,14 @@ class FiberNodeService : Service() {
         executor.shutdownNow()
         cancelExecutor.shutdownNow()
         super.onDestroy()
+    }
+
+    private fun connectDefaultStudioLsp() {
+        val result = FiberRuntime.connectPeer(
+            RuntimeConfigStore.STUDIO_LSP_TESTNET_MULTIADDR,
+            save = true,
+        )
+        notifyActionResult("connectStudioLsp", result)
     }
 
     private fun updateNotification(text: String) {

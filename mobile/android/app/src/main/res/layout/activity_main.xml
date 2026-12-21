@@ -174,34 +174,6 @@
                     android:textSize="12sp" />
 
                 <com.google.android.material.button.MaterialButton
-                    android:id="@+id/navPeers"
-                    style="@style/Widget.Material3.Button.TonalButton"
-                    android:layout_width="wrap_content"
-                    android:layout_height="34dp"
-                    android:layout_marginEnd="6dp"
-                    android:insetTop="0dp"
-                    android:insetBottom="0dp"
-                    android:minWidth="0dp"
-                    android:paddingStart="12dp"
-                    android:paddingEnd="12dp"
-                    android:text="Peers"
-                    android:textSize="12sp" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/navConfig"
-                    style="@style/Widget.Material3.Button.TonalButton"
-                    android:layout_width="wrap_content"
-                    android:layout_height="34dp"
-                    android:layout_marginEnd="6dp"
-                    android:insetTop="0dp"
-                    android:insetBottom="0dp"
-                    android:minWidth="0dp"
-                    android:paddingStart="12dp"
-                    android:paddingEnd="12dp"
-                    android:text="Config"
-                    android:textSize="12sp" />
-
-                <com.google.android.material.button.MaterialButton
                     android:id="@+id/navLogs"
                     style="@style/Widget.Material3.Button.TonalButton"
                     android:layout_width="wrap_content"
@@ -717,7 +689,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
-                        android:text="Create a Fiber invoice to receive CKB. Free Studio LSP JIT receiving works with standard Fiber v0.11+ wallets, or enable Standard mode for direct channels."
+                        android:text="Create a Fiber invoice to receive CKB from any Fiber v0.11+ wallet."
                         android:textColor="@color/text_secondary"
                         android:textSize="12sp" />
 
@@ -745,23 +717,14 @@
                             android:layout_weight="0.6"
                             android:hint="Memo (optional)"
                             android:inputType="text"
-                            android:text="test"
                             android:textSize="14sp" />
                     </LinearLayout>
-
-                    <CheckBox
-                        android:id="@+id/standardInvoiceCheckBox"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:text="Standard invoice (no JIT / trampoline — for direct channels &amp; all Fiber nodes)"
-                        android:textSize="12sp" />
 
                     <TextView
                         android:id="@+id/jitFirstReceiveHint"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
+                        android:layout_marginTop="4dp"
                         android:text="First JIT receive (0 CKB): min 110 CKB (100 CKB refundable channel reserve + 2 CKB open fee). Works from any official Fiber v0.11+ wallet."
                         android:textColor="@color/text_tertiary"
                         android:textSize="11sp" />
@@ -886,29 +849,12 @@
                             android:textSize="12sp" />
                     </LinearLayout>
 
-                    <LinearLayout
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/sendPaymentButton"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
-
-                        <EditText
-                            android:id="@+id/payAmountInput"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_marginEnd="8dp"
-                            android:layout_weight="1"
-                            android:hint="Amount CKB (optional)"
-                            android:inputType="numberDecimal"
-                            android:textSize="13sp" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/sendPaymentButton"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Send Payment" />
-                    </LinearLayout>
+                        android:layout_marginTop="8dp"
+                        android:text="Send Payment" />
 
                     <!-- Latest Payment Result -->
                     <LinearLayout
@@ -1000,113 +946,6 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
                         android:orientation="vertical" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/togglePayAdvancedButton"
-                        style="@style/Widget.Material3.Button.TextButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="36dp"
-                        android:layout_marginTop="4dp"
-                        android:insetTop="0dp"
-                        android:insetBottom="0dp"
-                        android:paddingStart="0dp"
-                        android:text="Advanced Routing ▸"
-                        android:textSize="12sp" />
-
-                    <LinearLayout
-                        android:id="@+id/payAdvancedContainer"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:visibility="gone">
-
-                        <EditText
-                            android:id="@+id/trampolineHopsInput"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:hint="trampoline_hops JSON (e.g. [&quot;032329...&quot;])"
-                            android:textSize="12sp" />
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal">
-
-                            <EditText
-                                android:id="@+id/payMaxFeeInput"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:hint="max fee CKB (optional)"
-                                android:inputType="numberDecimal"
-                                android:textSize="12sp" />
-
-                            <CheckBox
-                                android:id="@+id/payDryRunCheckBox"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="dry_run"
-                                android:textSize="12sp" />
-                        </LinearLayout>
-
-                        <EditText
-                            android:id="@+id/hopsInfoInput"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:hint="hops_info JSON (for build_router)"
-                            android:textSize="12sp" />
-
-                        <EditText
-                            android:id="@+id/routerJsonInput"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:hint="router JSON array (for send_payment_with_router)"
-                            android:textSize="12sp" />
-
-                        <EditText
-                            android:id="@+id/paymentHashInput"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:hint="payment_hash (0x... for get_payment)"
-                            android:textSize="12sp" />
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
-                            android:orientation="horizontal">
-
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/buildRouterButton"
-                                style="@style/Widget.Material3.Button.OutlinedButton"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_marginEnd="4dp"
-                                android:layout_weight="1"
-                                android:text="Build Router"
-                                android:textSize="11sp" />
-
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/sendWithRouterButton"
-                                style="@style/Widget.Material3.Button.OutlinedButton"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_marginEnd="4dp"
-                                android:layout_weight="1"
-                                android:text="Send Router"
-                                android:textSize="11sp" />
-
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/getPaymentButton"
-                                style="@style/Widget.Material3.Button.OutlinedButton"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:text="Get Status"
-                                android:textSize="11sp" />
-                        </LinearLayout>
-                    </LinearLayout>
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
@@ -1143,13 +982,6 @@
                             android:textSize="16sp"
                             android:textStyle="bold" />
 
-                        <CheckBox
-                            android:id="@+id/includeClosedCheckBox"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Closed"
-                            android:textSize="12sp" />
-
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/listChannelsButton"
                             style="@style/Widget.Material3.Button.TextButton"
@@ -1170,322 +1002,7 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- 6. PEERS CARD -->
-            <com.google.android.material.card.MaterialCardView
-                android:id="@+id/cardPeers"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="@dimen/card_spacing"
-                app:cardBackgroundColor="@color/bg_surface"
-                app:cardCornerRadius="@dimen/card_radius"
-                app:cardElevation="0dp"
-                app:strokeColor="@color/stroke_subtle"
-                app:strokeWidth="1dp">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="@dimen/card_padding">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
-
-                        <TextView
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:text="Peers"
-                            android:textColor="@color/text_primary"
-                            android:textSize="16sp"
-                            android:textStyle="bold" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/listPeersButton"
-                            style="@style/Widget.Material3.Button.TextButton"
-                            android:layout_width="wrap_content"
-                            android:layout_height="34dp"
-                            android:insetTop="0dp"
-                            android:insetBottom="0dp"
-                            android:text="Refresh"
-                            android:textSize="12sp" />
-                    </LinearLayout>
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/connectStudioLspButton"
-                        style="@style/Widget.Material3.Button.TonalButton"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:text="Connect Studio Testnet LSP" />
-
-                    <LinearLayout
-                        android:id="@+id/peersListContainer"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:orientation="vertical" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/toggleCustomPeerButton"
-                        style="@style/Widget.Material3.Button.TextButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="36dp"
-                        android:layout_marginTop="4dp"
-                        android:insetTop="0dp"
-                        android:insetBottom="0dp"
-                        android:paddingStart="0dp"
-                        android:text="Connect Custom Peer ▸"
-                        android:textSize="12sp" />
-
-                    <LinearLayout
-                        android:id="@+id/customPeerContainer"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:visibility="gone">
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal">
-
-                            <EditText
-                                android:id="@+id/peerMultiaddrInput"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:hint="Peer multiaddr (/ip4/.../p2p/...)"
-                                android:textSize="12sp" />
-
-                            <CheckBox
-                                android:id="@+id/savePeerCheckBox"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:checked="true"
-                                android:text="Save"
-                                android:textSize="12sp" />
-                        </LinearLayout>
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/connectPeerButton"
-                            style="@style/Widget.Material3.Button.OutlinedButton"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:text="Connect Peer" />
-                    </LinearLayout>
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
-
-            <!-- 7. CONFIG CARD (Collapsed by default) -->
-            <com.google.android.material.card.MaterialCardView
-                android:id="@+id/cardConfig"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="@dimen/card_spacing"
-                app:cardBackgroundColor="@color/bg_surface"
-                app:cardCornerRadius="@dimen/card_radius"
-                app:cardElevation="0dp"
-                app:strokeColor="@color/stroke_subtle"
-                app:strokeWidth="1dp">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="@dimen/card_padding">
-
-                    <LinearLayout
-                        android:id="@+id/configHeaderRow"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
-
-                        <TextView
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:text="Config &amp; JIT Preset"
-                            android:textColor="@color/text_primary"
-                            android:textSize="16sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:id="@+id/configStatusBadge"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:background="@drawable/bg_pill"
-                            android:paddingStart="8dp"
-                            android:paddingTop="2dp"
-                            android:paddingEnd="8dp"
-                            android:paddingBottom="2dp"
-                            android:text="Studio LSP"
-                            android:textColor="@color/text_secondary"
-                            android:textSize="11sp" />
-
-                        <TextView
-                            android:id="@+id/configChevron"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="8dp"
-                            android:text="▸"
-                            android:textColor="@color/text_secondary"
-                            android:textSize="16sp" />
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:id="@+id/configContainer"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:orientation="vertical"
-                        android:visibility="gone">
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/studioPresetButton"
-                            style="@style/Widget.Material3.Button.TonalButton"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:text="Apply Studio LSP Preset" />
-
-                        <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
-                            android:layout_marginBottom="8dp"
-                            android:text="Studio Testnet LSP, JIT channels, and 20-block lag tolerance are already built into the default config. Only edit below if you want custom overrides or an external watchtower."
-                            android:textColor="@color/text_tertiary"
-                            android:textSize="11sp" />
-
-                        <CheckBox
-                            android:id="@+id/disableJitCheckBox"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:text="Disable JIT channels (standard Fiber node only)"
-                            android:textSize="12sp" />
-
-                        <EditText
-                            android:id="@+id/jitLspPubkeyInput"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:hint="jit_lsp_pubkey (66 hex chars)"
-                            android:textSize="12sp" />
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:orientation="horizontal">
-
-                            <EditText
-                                android:id="@+id/jitMaxAmountInput"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:hint="jit_max_amount (shannons)"
-                                android:inputType="number"
-                                android:textSize="12sp" />
-
-                            <EditText
-                                android:id="@+id/jitMaxOpenFeeInput"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:hint="jit_max_open_fee (shannons)"
-                                android:inputType="number"
-                                android:textSize="12sp" />
-                        </LinearLayout>
-
-                        <CheckBox
-                            android:id="@+id/disableSyncGraphCheckBox"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:text="sync_network_graph = false (recommended on mobile)"
-                            android:textSize="12sp" />
-
-                        <CheckBox
-                            android:id="@+id/disableBuiltInWatchtowerCheckBox"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:text="disable_built_in_watchtower = true (requires standalone URL)"
-                            android:textSize="12sp" />
-
-                        <EditText
-                            android:id="@+id/watchtowerUrlInput"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:hint="standalone_watchtower_rpc_url (optional https://...)"
-                            android:textSize="12sp" />
-
-                        <EditText
-                            android:id="@+id/watchtowerTokenInput"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:hint="standalone_watchtower_token (Bearer)"
-                            android:inputType="textPassword"
-                            android:textSize="12sp" />
-
-                        <EditText
-                            android:id="@+id/livenessUrlInput"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:hint="peer_funding_liveness_rpc_url (https://...)"
-                            android:textSize="12sp" />
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:orientation="horizontal">
-
-                            <EditText
-                                android:id="@+id/lagToleranceInput"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:hint="operational_lag_tolerance (blocks)"
-                                android:inputType="number"
-                                android:textSize="12sp" />
-
-                            <EditText
-                                android:id="@+id/historyStartBlockInput"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:hint="history_start_block (0x...)"
-                                android:textSize="12sp" />
-                        </LinearLayout>
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
-                            android:orientation="horizontal">
-
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/saveConfigButton"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_marginEnd="8dp"
-                                android:layout_weight="1"
-                                android:text="Save Config" />
-
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/resetConfigButton"
-                                style="@style/Widget.Material3.Button.OutlinedButton"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:text="Reset" />
-                        </LinearLayout>
-                    </LinearLayout>
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
-
-            <!-- 8. ACTIVITY LOG CARD (Collapsed by default) -->
+            <!-- 6. ACTIVITY LOG CARD (Collapsed by default) -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/cardLogs"
                 android:layout_width="match_parent"

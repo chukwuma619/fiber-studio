@@ -15,7 +15,6 @@ import android.os.Looper
 import android.view.MotionEvent
 import android.view.View
 import android.widget.Button
-import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -29,7 +28,6 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.progressindicator.LinearProgressIndicator
-import org.json.JSONObject
 import java.io.File
 import java.math.BigInteger
 import java.text.SimpleDateFormat
@@ -92,7 +90,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var cardReceive: View
     private lateinit var invoiceAmountInput: EditText
     private lateinit var invoiceDescriptionInput: EditText
-    private lateinit var standardInvoiceCheckBox: CheckBox
+    private lateinit var jitFirstReceiveHint: TextView
     private lateinit var newInvoiceButton: Button
     private lateinit var invoiceResultGroup: View
     private lateinit var invoiceQrImage: ImageView
@@ -104,7 +102,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var cardPay: View
     private lateinit var payInvoiceInput: EditText
     private lateinit var pasteInvoiceButton: Button
-    private lateinit var payAmountInput: EditText
     private lateinit var sendPaymentButton: Button
     private lateinit var paymentResultCard: View
     private lateinit var paymentResultStatusText: TextView
@@ -113,55 +110,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var paymentResultErrorText: TextView
     private lateinit var listPaymentsButton: Button
     private lateinit var paymentsListContainer: LinearLayout
-    private lateinit var togglePayAdvancedButton: Button
-    private lateinit var payAdvancedContainer: View
-    private lateinit var trampolineHopsInput: EditText
-    private lateinit var payMaxFeeInput: EditText
-    private lateinit var payDryRunCheckBox: CheckBox
-    private lateinit var hopsInfoInput: EditText
-    private lateinit var routerJsonInput: EditText
-    private lateinit var paymentHashInput: EditText
-    private lateinit var buildRouterButton: Button
-    private lateinit var sendWithRouterButton: Button
-    private lateinit var getPaymentButton: Button
 
     // Channels card
     private lateinit var cardChannels: View
-    private lateinit var includeClosedCheckBox: CheckBox
     private lateinit var listChannelsButton: Button
     private lateinit var channelsListContainer: LinearLayout
-
-    // Peers card
-    private lateinit var cardPeers: View
-    private lateinit var listPeersButton: Button
-    private lateinit var connectStudioLspButton: Button
-    private lateinit var peersListContainer: LinearLayout
-    private lateinit var toggleCustomPeerButton: Button
-    private lateinit var customPeerContainer: View
-    private lateinit var peerMultiaddrInput: EditText
-    private lateinit var savePeerCheckBox: CheckBox
-    private lateinit var connectPeerButton: Button
-
-    // Config card
-    private lateinit var cardConfig: View
-    private lateinit var configHeaderRow: View
-    private lateinit var configStatusBadge: TextView
-    private lateinit var configChevron: TextView
-    private lateinit var configContainer: View
-    private lateinit var studioPresetButton: Button
-    private lateinit var disableJitCheckBox: CheckBox
-    private lateinit var jitLspPubkeyInput: EditText
-    private lateinit var jitMaxAmountInput: EditText
-    private lateinit var jitMaxOpenFeeInput: EditText
-    private lateinit var disableSyncGraphCheckBox: CheckBox
-    private lateinit var disableBuiltInWatchtowerCheckBox: CheckBox
-    private lateinit var watchtowerUrlInput: EditText
-    private lateinit var watchtowerTokenInput: EditText
-    private lateinit var livenessUrlInput: EditText
-    private lateinit var lagToleranceInput: EditText
-    private lateinit var historyStartBlockInput: EditText
-    private lateinit var saveConfigButton: Button
-    private lateinit var resetConfigButton: Button
 
     // Logs card
     private lateinit var cardLogs: View
@@ -215,7 +168,7 @@ class MainActivity : AppCompatActivity() {
         runOnUiThread {
             val detail = if (result.success) result.value ?: "ok" else result.error ?: "failed"
             appendLog("$action -> ${if (result.success) "OK" else "ERROR"}: $detail")
-            if (!result.success) {
+            if (!result.success && action != "connectStudioLsp") {
                 Toast.makeText(this, detail, Toast.LENGTH_SHORT).show()
             }
         }
@@ -244,7 +197,6 @@ class MainActivity : AppCompatActivity() {
 
         refreshFundingAddress()
         renderChannelsEmpty("Start node to inspect channels")
-        renderPeersEmpty("Start node to inspect connected peers")
         renderPaymentsEmpty("Start node to inspect recent payments")
         appendLog("--- session opened ---")
     }
@@ -302,7 +254,7 @@ class MainActivity : AppCompatActivity() {
         cardReceive = findViewById(R.id.cardReceive)
         invoiceAmountInput = findViewById(R.id.invoiceAmountInput)
         invoiceDescriptionInput = findViewById(R.id.invoiceDescriptionInput)
-        standardInvoiceCheckBox = findViewById(R.id.standardInvoiceCheckBox)
+        jitFirstReceiveHint = findViewById(R.id.jitFirstReceiveHint)
         newInvoiceButton = findViewById(R.id.newInvoiceButton)
         invoiceResultGroup = findViewById(R.id.invoiceResultGroup)
         invoiceQrImage = findViewById(R.id.invoiceQrImage)
@@ -313,7 +265,6 @@ class MainActivity : AppCompatActivity() {
         cardPay = findViewById(R.id.cardPay)
         payInvoiceInput = findViewById(R.id.payInvoiceInput)
         pasteInvoiceButton = findViewById(R.id.pasteInvoiceButton)
-        payAmountInput = findViewById(R.id.payAmountInput)
         sendPaymentButton = findViewById(R.id.sendPaymentButton)
         paymentResultCard = findViewById(R.id.paymentResultCard)
         paymentResultStatusText = findViewById(R.id.paymentResultStatusText)
@@ -322,53 +273,10 @@ class MainActivity : AppCompatActivity() {
         paymentResultErrorText = findViewById(R.id.paymentResultErrorText)
         listPaymentsButton = findViewById(R.id.listPaymentsButton)
         paymentsListContainer = findViewById(R.id.paymentsListContainer)
-        togglePayAdvancedButton = findViewById(R.id.togglePayAdvancedButton)
-        payAdvancedContainer = findViewById(R.id.payAdvancedContainer)
-        trampolineHopsInput = findViewById(R.id.trampolineHopsInput)
-        payMaxFeeInput = findViewById(R.id.payMaxFeeInput)
-        payDryRunCheckBox = findViewById(R.id.payDryRunCheckBox)
-        hopsInfoInput = findViewById(R.id.hopsInfoInput)
-        routerJsonInput = findViewById(R.id.routerJsonInput)
-        paymentHashInput = findViewById(R.id.paymentHashInput)
-        buildRouterButton = findViewById(R.id.buildRouterButton)
-        sendWithRouterButton = findViewById(R.id.sendWithRouterButton)
-        getPaymentButton = findViewById(R.id.getPaymentButton)
 
         cardChannels = findViewById(R.id.cardChannels)
-        includeClosedCheckBox = findViewById(R.id.includeClosedCheckBox)
         listChannelsButton = findViewById(R.id.listChannelsButton)
         channelsListContainer = findViewById(R.id.channelsListContainer)
-
-        cardPeers = findViewById(R.id.cardPeers)
-        listPeersButton = findViewById(R.id.listPeersButton)
-        connectStudioLspButton = findViewById(R.id.connectStudioLspButton)
-        peersListContainer = findViewById(R.id.peersListContainer)
-        toggleCustomPeerButton = findViewById(R.id.toggleCustomPeerButton)
-        customPeerContainer = findViewById(R.id.customPeerContainer)
-        peerMultiaddrInput = findViewById(R.id.peerMultiaddrInput)
-        savePeerCheckBox = findViewById(R.id.savePeerCheckBox)
-        connectPeerButton = findViewById(R.id.connectPeerButton)
-        peerMultiaddrInput.setText(RuntimeConfigStore.STUDIO_LSP_TESTNET_MULTIADDR)
-
-        cardConfig = findViewById(R.id.cardConfig)
-        configHeaderRow = findViewById(R.id.configHeaderRow)
-        configStatusBadge = findViewById(R.id.configStatusBadge)
-        configChevron = findViewById(R.id.configChevron)
-        configContainer = findViewById(R.id.configContainer)
-        studioPresetButton = findViewById(R.id.studioPresetButton)
-        disableJitCheckBox = findViewById(R.id.disableJitCheckBox)
-        jitLspPubkeyInput = findViewById(R.id.jitLspPubkeyInput)
-        jitMaxAmountInput = findViewById(R.id.jitMaxAmountInput)
-        jitMaxOpenFeeInput = findViewById(R.id.jitMaxOpenFeeInput)
-        disableSyncGraphCheckBox = findViewById(R.id.disableSyncGraphCheckBox)
-        disableBuiltInWatchtowerCheckBox = findViewById(R.id.disableBuiltInWatchtowerCheckBox)
-        watchtowerUrlInput = findViewById(R.id.watchtowerUrlInput)
-        watchtowerTokenInput = findViewById(R.id.watchtowerTokenInput)
-        livenessUrlInput = findViewById(R.id.livenessUrlInput)
-        lagToleranceInput = findViewById(R.id.lagToleranceInput)
-        historyStartBlockInput = findViewById(R.id.historyStartBlockInput)
-        saveConfigButton = findViewById(R.id.saveConfigButton)
-        resetConfigButton = findViewById(R.id.resetConfigButton)
 
         cardLogs = findViewById(R.id.cardLogs)
         logsHeaderRow = findViewById(R.id.logsHeaderRow)
@@ -378,10 +286,6 @@ class MainActivity : AppCompatActivity() {
         latestLogPreviewText = findViewById(R.id.latestLogPreviewText)
         logScrollView = findViewById(R.id.logScrollView)
         logView = findViewById(R.id.logView)
-
-        val initialConfig = RuntimeConfigStore.load(this)
-        populateConfigInputs(initialConfig)
-        updateConfigStatusBadge(initialConfig)
     }
 
     private fun setupInsets() {
@@ -419,15 +323,10 @@ class MainActivity : AppCompatActivity() {
             R.id.navReceive to cardReceive,
             R.id.navPay to cardPay,
             R.id.navChannels to cardChannels,
-            R.id.navPeers to cardPeers,
-            R.id.navConfig to cardConfig,
             R.id.navLogs to cardLogs,
         )
         for ((buttonId, targetView) in jumps) {
             findViewById<View>(buttonId).setOnClickListener {
-                if (targetView == cardConfig && configContainer.visibility != View.VISIBLE) {
-                    toggleCardSection(configContainer, configChevron)
-                }
                 if (targetView == cardLogs && logScrollView.visibility != View.VISIBLE) {
                     toggleCardSection(logScrollView, logsChevron)
                 }
@@ -524,7 +423,6 @@ class MainActivity : AppCompatActivity() {
         newInvoiceButton.setOnClickListener {
             val amount = invoiceAmountInput.text?.toString().orEmpty()
             val description = invoiceDescriptionInput.text?.toString()
-            val allowTrampoline = if (standardInvoiceCheckBox.isChecked) false else null
             runRpc(
                 "newInvoice",
                 onSuccess = { payload ->
@@ -537,7 +435,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 },
                 onError = { err -> toast(err) },
-            ) { FiberRuntime.newInvoice(amount, description, allowTrampoline) }
+            ) { FiberRuntime.newInvoice(amount, description, null) }
         }
         copyInvoiceButton.setOnClickListener {
             val invoice = lastInvoice
@@ -567,11 +465,11 @@ class MainActivity : AppCompatActivity() {
             }
         }
         sendPaymentButton.setOnClickListener {
-            val invoice = payInvoiceInput.text?.toString()
-            val amount = payAmountInput.text?.toString()
-            val maxFee = payMaxFeeInput.text?.toString()
-            val trampoline = trampolineHopsInput.text?.toString()
-            val dryRun = payDryRunCheckBox.isChecked
+            val invoice = payInvoiceInput.text?.toString()?.trim().orEmpty()
+            if (invoice.isEmpty()) {
+                toast("Paste an invoice first")
+                return@setOnClickListener
+            }
             runRpc(
                 "sendPayment",
                 onSuccess = { payload ->
@@ -584,152 +482,13 @@ class MainActivity : AppCompatActivity() {
                     toast(err)
                 },
             ) {
-                FiberRuntime.sendPayment(invoice, null, amount, maxFee, trampoline, dryRun)
+                FiberRuntime.sendPayment(invoice, null, null, null, null, false)
             }
         }
         listPaymentsButton.setOnClickListener { refreshPayments() }
-        togglePayAdvancedButton.setOnClickListener {
-            val expanding = payAdvancedContainer.visibility != View.VISIBLE
-            payAdvancedContainer.visibility = if (expanding) View.VISIBLE else View.GONE
-            togglePayAdvancedButton.text = if (expanding) "Advanced Routing ▾" else "Advanced Routing ▸"
-        }
-        buildRouterButton.setOnClickListener {
-            val hopsJson = hopsInfoInput.text?.toString().orEmpty()
-            val amount = payAmountInput.text?.toString()
-            runRpc(
-                "buildRouter",
-                onSuccess = { payload ->
-                    runCatching {
-                        val hops = JSONObject(payload).optJSONArray("router_hops")?.toString()
-                        if (!hops.isNullOrEmpty()) {
-                            routerJsonInput.setText(hops)
-                            toast("Router hops populated")
-                        }
-                    }
-                },
-                onError = { err -> toast(err) },
-            ) { FiberRuntime.buildRouter(hopsJson, amount) }
-        }
-        sendWithRouterButton.setOnClickListener {
-            val router = routerJsonInput.text?.toString().orEmpty()
-            val invoice = payInvoiceInput.text?.toString()
-            val hash = paymentHashInput.text?.toString()
-            val dryRun = payDryRunCheckBox.isChecked
-            runRpc(
-                "sendPaymentWithRouter",
-                onSuccess = { payload ->
-                    updatePaymentResultFromPayload(payload)
-                    refreshPayments()
-                    refreshChannels()
-                },
-                onError = { err ->
-                    showPaymentErrorBanner(err)
-                    toast(err)
-                },
-            ) {
-                FiberRuntime.sendPaymentWithRouter(router, invoice, hash, dryRun)
-            }
-        }
-        getPaymentButton.setOnClickListener {
-            val hash = paymentHashInput.text?.toString().orEmpty()
-            runRpc(
-                "getPayment",
-                onSuccess = { payload -> updatePaymentResultFromPayload(payload) },
-                onError = { err -> toast(err) },
-            ) { FiberRuntime.getPayment(hash) }
-        }
 
         // Channels
         listChannelsButton.setOnClickListener { refreshChannels() }
-
-        // Peers
-        listPeersButton.setOnClickListener { refreshPeers() }
-        connectStudioLspButton.setOnClickListener {
-            runRpc(
-                "connectPeer",
-                onSuccess = {
-                    toast("Connected to Studio Testnet LSP")
-                    refreshPeers()
-                    refreshNodeInfo()
-                },
-                onError = { err -> toast(err) },
-            ) {
-                FiberRuntime.connectPeer(RuntimeConfigStore.STUDIO_LSP_TESTNET_MULTIADDR, save = true)
-            }
-        }
-        toggleCustomPeerButton.setOnClickListener {
-            val expanding = customPeerContainer.visibility != View.VISIBLE
-            customPeerContainer.visibility = if (expanding) View.VISIBLE else View.GONE
-            toggleCustomPeerButton.text = if (expanding) "Connect Custom Peer ▾" else "Connect Custom Peer ▸"
-        }
-        connectPeerButton.setOnClickListener {
-            val addr = peerMultiaddrInput.text?.toString().orEmpty()
-            val save = savePeerCheckBox.isChecked
-            runRpc(
-                "connectPeer",
-                onSuccess = {
-                    toast("Peer connected")
-                    refreshPeers()
-                    refreshNodeInfo()
-                },
-                onError = { err -> toast(err) },
-            ) { FiberRuntime.connectPeer(addr, save) }
-        }
-
-        // Config
-        configHeaderRow.setOnClickListener {
-            toggleCardSection(configContainer, configChevron)
-        }
-        disableJitCheckBox.setOnCheckedChangeListener { _, isChecked ->
-            updateJitInputsEnabled(!isChecked)
-        }
-        studioPresetButton.setOnClickListener {
-            val updated = RuntimeConfigStore.studioLspTestnetPreset(readConfigInputs())
-            populateConfigInputs(updated)
-            appendLog("Filled Studio LSP testnet preset in Config form (tap Save Config to apply)")
-            toast("Preset filled — tap Save Config to apply")
-        }
-        saveConfigButton.setOnClickListener {
-            val overrides = readConfigInputs()
-            val err = RuntimeConfigStore.validate(overrides)
-            if (err != null) {
-                appendLog("Config validation ERROR: $err")
-                toast(err)
-                return@setOnClickListener
-            }
-            RuntimeConfigStore.save(this, overrides)
-            updateConfigStatusBadge(overrides)
-            val syncResult = FiberRuntime.syncConfigFile(this)
-            if (syncResult.success) {
-                appendLog("Config saved (${RuntimeConfigStore.redactedSummary(overrides)})")
-                if (overrides.disableBuiltInWatchtower && overrides.standaloneWatchtowerRpcUrl.trim().isEmpty()) {
-                    appendLog("WARNING: disable_built_in_watchtower=true without standalone_watchtower_rpc_url will fail start()")
-                }
-                val snap = FiberRuntime.currentState()
-                if (snap.running || snap.preparing || snap.ckbReady) {
-                    toast("Config saved. Restart app for changes to take effect.")
-                    appendLog("Note: node/light-client already active; force-stop or restart process for config changes to take effect")
-                } else {
-                    toast("Config saved")
-                }
-            } else {
-                appendLog("Save Config ERROR: ${syncResult.error}")
-                toast(syncResult.error ?: "Save failed")
-            }
-        }
-        resetConfigButton.setOnClickListener {
-            val cleared = RuntimeConfigStore.reset(this)
-            populateConfigInputs(cleared)
-            updateConfigStatusBadge(cleared)
-            val syncResult = FiberRuntime.syncConfigFile(this)
-            if (syncResult.success) {
-                appendLog("Config overrides reset to default asset config")
-                toast("Config reset to defaults")
-            } else {
-                appendLog("Reset Config ERROR: ${syncResult.error}")
-                toast(syncResult.error ?: "Reset failed")
-            }
-        }
 
         // Logs
         logsHeaderRow.setOnClickListener {
@@ -904,21 +663,15 @@ class MainActivity : AppCompatActivity() {
 
         newInvoiceButton.isEnabled = snapshot.running
         listChannelsButton.isEnabled = snapshot.running
-        connectStudioLspButton.isEnabled = snapshot.running
-        connectPeerButton.isEnabled = snapshot.running
-        listPeersButton.isEnabled = snapshot.running
         sendPaymentButton.isEnabled = snapshot.running
         listPaymentsButton.isEnabled = snapshot.running
-        buildRouterButton.isEnabled = snapshot.running
-        sendWithRouterButton.isEnabled = snapshot.running
-        getPaymentButton.isEnabled = snapshot.running
 
         if (snapshot.running && !wasRunning) {
             refreshAllNodeData()
         } else if (!snapshot.running && wasRunning) {
             currentNodePubkey = null
+            jitFirstReceiveHint.text = FIRST_JIT_RECEIVE_HINT
             renderChannelsEmpty("Start node to inspect channels")
-            renderPeersEmpty("Start node to inspect connected peers")
             renderPaymentsEmpty("Start node to inspect recent payments")
         }
         wasRunning = snapshot.running
@@ -967,7 +720,6 @@ class MainActivity : AppCompatActivity() {
         refreshReadiness()
         refreshBalance()
         refreshChannels()
-        refreshPeers()
         refreshPayments()
     }
 
@@ -1001,19 +753,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refreshChannels() {
-        val includeClosed = includeClosedCheckBox.isChecked
         runRpc("listChannels", onSuccess = { payload ->
             val channels = FiberFormatters.parseChannels(payload)
             renderChannels(channels)
-        }) { FiberRuntime.listChannels(includeClosed) }
-    }
-
-    private fun refreshPeers() {
-        runRpc("listPeers", onSuccess = { payload ->
-            val peers = FiberFormatters.parsePeers(payload)
-            renderPeers(peers)
-            metricPeersValue.text = peers.size.toString()
-        }) { FiberRuntime.listPeers() }
+        }) { FiberRuntime.listChannels(includeClosed = false) }
     }
 
     private fun refreshPayments() {
@@ -1027,11 +770,13 @@ class MainActivity : AppCompatActivity() {
         channelsListContainer.removeAllViews()
         if (channels.isEmpty()) {
             metricChannelValue.text = "0 CKB"
+            jitFirstReceiveHint.text = FIRST_JIT_RECEIVE_HINT
             renderChannelsEmpty(
                 "No channels yet. Create and share an invoice in Receive to open a 0-CKB JIT channel automatically via Studio Testnet LSP.",
             )
             return
         }
+        jitFirstReceiveHint.text = CHANNEL_READY_RECEIVE_HINT
         var totalLocal = BigInteger.ZERO
         var totalRemote = BigInteger.ZERO
         for (ch in channels) {
@@ -1107,47 +852,6 @@ class MainActivity : AppCompatActivity() {
         return box
     }
 
-    private fun renderPeers(peers: List<FiberFormatters.PeerSummary>) {
-        peersListContainer.removeAllViews()
-        if (peers.isEmpty()) {
-            renderPeersEmpty("No peers connected yet. Tap Connect Studio Testnet LSP above.")
-            return
-        }
-        for (peer in peers) {
-            val box = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setBackgroundResource(R.drawable.bg_tile)
-                setPadding(dp(12), dp(8), dp(12), dp(8))
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                ).apply { bottomMargin = dp(6) }
-            }
-            val pubView = TextView(this).apply {
-                text = FiberFormatters.truncateMiddle(peer.pubkey, 14, 10)
-                textSize = 12f
-                typeface = Typeface.MONOSPACE
-                setTypeface(typeface, Typeface.BOLD)
-                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_primary))
-            }
-            val addrView = TextView(this).apply {
-                text = peer.address
-                textSize = 11f
-                typeface = Typeface.MONOSPACE
-                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_secondary))
-                setTextIsSelectable(true)
-            }
-            box.addView(pubView)
-            box.addView(addrView)
-            peersListContainer.addView(box)
-        }
-    }
-
-    private fun renderPeersEmpty(message: String) {
-        peersListContainer.removeAllViews()
-        peersListContainer.addView(buildEmptyTextView(message))
-    }
-
     private fun renderPayments(payments: List<FiberFormatters.PaymentSummary>) {
         paymentsListContainer.removeAllViews()
         if (payments.isEmpty()) {
@@ -1215,9 +919,6 @@ class MainActivity : AppCompatActivity() {
 
     private fun updatePaymentResultFromPayload(payload: String) {
         val summary = FiberFormatters.parsePayment(payload) ?: return
-        if (summary.paymentHash.isNotEmpty()) {
-            paymentHashInput.setText(summary.paymentHash)
-        }
         paymentResultCard.visibility = View.VISIBLE
         paymentResultStatusText.text = "Payment: ${summary.status}"
         paymentResultStatusText.setTextColor(ContextCompat.getColor(this, paymentStatusColor(summary.status)))
@@ -1256,51 +957,6 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-    }
-
-    private fun updateJitInputsEnabled(enabled: Boolean) {
-        jitLspPubkeyInput.isEnabled = enabled
-        jitMaxAmountInput.isEnabled = enabled
-        jitMaxOpenFeeInput.isEnabled = enabled
-        val alpha = if (enabled) 1.0f else 0.5f
-        jitLspPubkeyInput.alpha = alpha
-        jitMaxAmountInput.alpha = alpha
-        jitMaxOpenFeeInput.alpha = alpha
-    }
-
-    private fun populateConfigInputs(overrides: RuntimeConfigStore.RuntimeConfigOverrides) {
-        disableJitCheckBox.isChecked = overrides.disableJit
-        jitLspPubkeyInput.setText(overrides.jitLspPubkey)
-        jitMaxAmountInput.setText(overrides.jitMaxAmountShannons)
-        jitMaxOpenFeeInput.setText(overrides.jitMaxOpenFeeShannons)
-        updateJitInputsEnabled(!overrides.disableJit)
-        disableSyncGraphCheckBox.isChecked = overrides.disableSyncNetworkGraph
-        disableBuiltInWatchtowerCheckBox.isChecked = overrides.disableBuiltInWatchtower
-        watchtowerUrlInput.setText(overrides.standaloneWatchtowerRpcUrl)
-        watchtowerTokenInput.setText(overrides.standaloneWatchtowerToken)
-        livenessUrlInput.setText(overrides.peerFundingLivenessRpcUrl)
-        lagToleranceInput.setText(overrides.operationalLagTolerance)
-        historyStartBlockInput.setText(overrides.historyStartBlock)
-    }
-
-    private fun readConfigInputs(): RuntimeConfigStore.RuntimeConfigOverrides =
-        RuntimeConfigStore.RuntimeConfigOverrides(
-            disableJit = disableJitCheckBox.isChecked,
-            jitLspPubkey = jitLspPubkeyInput.text?.toString().orEmpty(),
-            jitMaxAmountShannons = jitMaxAmountInput.text?.toString().orEmpty(),
-            jitMaxOpenFeeShannons = jitMaxOpenFeeInput.text?.toString().orEmpty(),
-            disableSyncNetworkGraph = disableSyncGraphCheckBox.isChecked,
-            disableBuiltInWatchtower = disableBuiltInWatchtowerCheckBox.isChecked,
-            standaloneWatchtowerRpcUrl = watchtowerUrlInput.text?.toString().orEmpty(),
-            standaloneWatchtowerToken = watchtowerTokenInput.text?.toString().orEmpty(),
-            peerFundingLivenessRpcUrl = livenessUrlInput.text?.toString().orEmpty(),
-            operationalLagTolerance = lagToleranceInput.text?.toString().orEmpty(),
-            historyStartBlock = historyStartBlockInput.text?.toString().orEmpty(),
-        )
-
-    private fun updateConfigStatusBadge(overrides: RuntimeConfigStore.RuntimeConfigOverrides) {
-        val isPresetOrCustom = overrides != RuntimeConfigStore.RuntimeConfigOverrides()
-        configStatusBadge.text = if (isPresetOrCustom) "Customized" else "Studio LSP"
     }
 
     private fun shouldRefreshForEvent(eventJson: String): Boolean =
@@ -1367,6 +1023,10 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val EVENT_REFRESH_DEBOUNCE_MS = 1500L
+        private const val FIRST_JIT_RECEIVE_HINT =
+            "First JIT receive (0 CKB): min 110 CKB (100 CKB refundable channel reserve + 2 CKB open fee). Works from any official Fiber v0.11+ wallet."
+        private const val CHANNEL_READY_RECEIVE_HINT =
+            "Channel ready — receive any amount up to your inbound capacity."
         private val REFRESH_EVENTS = listOf(
             "NetworkStarted",
             "PeerConnected",

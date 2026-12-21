@@ -22,6 +22,8 @@ object FiberRuntime {
     private const val CKB_KEY_FILE = "key"
     private const val NATIVE_LOG_FILE = "fiber_ffi.log"
     private const val LOG_LEVEL = "info"
+    private const val DEFAULT_TRAMPOLINE_HOPS_JSON =
+        "[\"${RuntimeConfigStore.STUDIO_LSP_TESTNET_PUBKEY}\"]"
 
     private val SECP256K1_ORDER =
         BigInteger("FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141", 16)
@@ -374,16 +376,75 @@ object FiberRuntime {
         } catch (err: IllegalArgumentException) {
             return NativeResult.error(err.message ?: "invalid max fee CKB amount")
         }
-        return callRunning {
+        val normalizedInvoice = invoice?.trim()?.takeIf { it.isNotEmpty() }
+        val normalizedTarget = targetPubkey?.trim()?.takeIf { it.isNotEmpty() }
+        val normalizedTrampoline = trampolineHopsJson?.trim()?.takeIf { it.isNotEmpty() }
+        val initial = callRunning {
             FiberNative.nativeSendPayment(
-                invoice?.trim()?.takeIf { it.isNotEmpty() },
-                targetPubkey?.trim()?.takeIf { it.isNotEmpty() },
+                normalizedInvoice,
+                normalizedTarget,
                 amountHex,
                 maxFeeHex,
-                trampolineHopsJson?.trim()?.takeIf { it.isNotEmpty() },
+                normalizedTrampoline,
                 dryRun,
             )
         }
+        if (!shouldFallbackToDefaultTrampoline(initial, normalizedTrampoline, dryRun)) {
+            return initial
+        }
+        val retry = callRunning {
+            FiberNative.nativeSendPayment(
+                normalizedInvoice,
+                normalizedTarget,
+                amountHex,
+                maxFeeHex,
+                DEFAULT_TRAMPOLINE_HOPS_JSON,
+                dryRun,
+            )
+        }
+        return if (isFallbackTargetMismatch(retry)) initial else retry
+    }
+
+    internal fun shouldFallbackToDefaultTrampoline(
+        result: NativeResult,
+        explicitTrampolineHopsJson: String?,
+        dryRun: Boolean,
+    ): Boolean {
+        if (!explicitTrampolineHopsJson.isNullOrBlank() || dryRun) {
+            return false
+        }
+        if (!result.success) {
+            return isNoPathError(result.error)
+        }
+        val summary = FiberFormatters.parsePayment(result.value.orEmpty()) ?: return false
+        return summary.status.equals("Failed", ignoreCase = true) &&
+            isNoPathError(summary.failedError)
+    }
+
+    internal fun isFallbackTargetMismatch(result: NativeResult): Boolean {
+        if (result.success) {
+            return false
+        }
+        val lower = result.error?.lowercase(Locale.US).orEmpty()
+        return lower.contains("must not contain target_pubkey") ||
+            lower.contains("first hop must not be")
+    }
+
+    private fun isNoPathError(rawError: String?): Boolean {
+        val lower = rawError?.lowercase(Locale.US).orEmpty()
+        if (lower.isEmpty()) {
+            return false
+        }
+        val excluded = lower.contains("insufficient") ||
+            lower.contains("balance") ||
+            lower.contains("max_fee") ||
+            lower.contains("open fee")
+        if (excluded) {
+            return false
+        }
+        return lower.contains("nopathfound") ||
+            lower.contains("no path") ||
+            lower.contains("failed to build route")
     }
 
     fun buildRouter(hopsInfoJson: String, amountCkb: String?): NativeResult {
@@ -538,12 +599,12 @@ object FiberRuntime {
         val baseYaml = context.assets.open(CONFIG_ASSET).bufferedReader(StandardCharsets.UTF_8).use {
             it.readText()
         }
-        val overrides = RuntimeConfigStore.load(context)
-        val validationError = RuntimeConfigStore.validate(overrides)
-        if (validationError != null) {
-            throw IOException("Invalid runtime config override: $validationError")
-        }
-        val mergedYaml = RuntimeConfigStore.applyOverridesToYaml(baseYaml, overrides)
+        // Always apply the bundled defaults cleanly so upgrading testers cannot remain stuck
+        // with stale overrides (e.g. disabled JIT) left over from earlier POC builds.
+        val mergedYaml = RuntimeConfigStore.applyOverridesToYaml(
+            baseYaml,
+            RuntimeConfigStore.RuntimeConfigOverrides(),
+        )
         FileOutputStream(configFile).use { output ->
             output.write(mergedYaml.toByteArray(StandardCharsets.UTF_8))
         }
