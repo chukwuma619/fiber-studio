@@ -824,29 +824,37 @@
                         android:textSize="16sp"
                         android:textStyle="bold" />
 
+                    <EditText
+                        android:id="@+id/payInvoiceInput"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:hint="Scan or paste invoice (fibt1…)"
+                        android:inputType="text"
+                        android:textSize="13sp" />
+
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        android:gravity="center_vertical"
                         android:orientation="horizontal">
 
-                        <EditText
-                            android:id="@+id/payInvoiceInput"
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/scanInvoiceButton"
+                            style="@style/Widget.Material3.Button.TonalButton"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
+                            android:layout_marginEnd="6dp"
                             android:layout_weight="1"
-                            android:hint="Paste invoice (fibt1…)"
-                            android:inputType="text"
-                            android:textSize="13sp" />
+                            android:text="Scan QR" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/pasteInvoiceButton"
-                            style="@style/Widget.Material3.Button.TextButton"
-                            android:layout_width="wrap_content"
-                            android:layout_height="36dp"
-                            android:text="Paste"
-                            android:textSize="12sp" />
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="Paste" />
                     </LinearLayout>
 
                     <com.google.android.material.button.MaterialButton

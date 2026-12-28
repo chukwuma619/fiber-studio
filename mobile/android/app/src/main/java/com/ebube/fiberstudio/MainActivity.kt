@@ -101,6 +101,7 @@ class MainActivity : AppCompatActivity() {
     // Pay card
     private lateinit var cardPay: View
     private lateinit var payInvoiceInput: EditText
+    private lateinit var scanInvoiceButton: Button
     private lateinit var pasteInvoiceButton: Button
     private lateinit var sendPaymentButton: Button
     private lateinit var paymentResultCard: View
@@ -136,6 +137,45 @@ class MainActivity : AppCompatActivity() {
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             appendLog("POST_NOTIFICATIONS permission: $granted")
+        }
+
+    private val cameraPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            appendLog("CAMERA permission: $granted")
+            if (!granted) {
+                toast("Camera denied — choose a QR photo or paste the invoice.")
+            }
+            launchQrScanner()
+        }
+
+    private val qrScanLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            if (result.resultCode != RESULT_OK) {
+                return@registerForActivityResult
+            }
+            val invoice = result.data
+                ?.getStringExtra(QrScannerActivity.EXTRA_SCANNED_INVOICE)
+                ?.trim()
+                .orEmpty()
+            if (invoice.isEmpty()) {
+                return@registerForActivityResult
+            }
+            payInvoiceInput.setText(invoice)
+            mainScrollView.post {
+                mainScrollView.smoothScrollTo(0, cardPay.top)
+            }
+            if (FiberRuntime.currentState().running) {
+                MaterialAlertDialogBuilder(this)
+                    .setTitle("Pay scanned invoice?")
+                    .setMessage(FiberFormatters.truncateMiddle(invoice, 22, 14))
+                    .setNegativeButton("Fill Only", null)
+                    .setPositiveButton("Pay Now") { _, _ ->
+                        sendPaymentForInvoice(invoice)
+                    }
+                    .show()
+            } else {
+                toast("Invoice scanned — start node to pay")
+            }
         }
 
     private val prepareListener = FiberNative.CkbPrepareListener { status, resultJson ->
@@ -264,6 +304,7 @@ class MainActivity : AppCompatActivity() {
 
         cardPay = findViewById(R.id.cardPay)
         payInvoiceInput = findViewById(R.id.payInvoiceInput)
+        scanInvoiceButton = findViewById(R.id.scanInvoiceButton)
         pasteInvoiceButton = findViewById(R.id.pasteInvoiceButton)
         sendPaymentButton = findViewById(R.id.sendPaymentButton)
         paymentResultCard = findViewById(R.id.paymentResultCard)
@@ -455,6 +496,15 @@ class MainActivity : AppCompatActivity() {
         }
 
         // Pay
+        scanInvoiceButton.setOnClickListener {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) ==
+                PackageManager.PERMISSION_GRANTED
+            ) {
+                launchQrScanner()
+            } else {
+                cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+            }
+        }
         pasteInvoiceButton.setOnClickListener {
             val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             val pasted = clipboard.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString()?.trim().orEmpty()
@@ -467,23 +517,10 @@ class MainActivity : AppCompatActivity() {
         sendPaymentButton.setOnClickListener {
             val invoice = payInvoiceInput.text?.toString()?.trim().orEmpty()
             if (invoice.isEmpty()) {
-                toast("Paste an invoice first")
+                toast("Scan or paste an invoice first")
                 return@setOnClickListener
             }
-            runRpc(
-                "sendPayment",
-                onSuccess = { payload ->
-                    updatePaymentResultFromPayload(payload)
-                    refreshPayments()
-                    refreshChannels()
-                },
-                onError = { err ->
-                    showPaymentErrorBanner(err)
-                    toast(err)
-                },
-            ) {
-                FiberRuntime.sendPayment(invoice, null, null, null, null, false)
-            }
+            sendPaymentForInvoice(invoice)
         }
         listPaymentsButton.setOnClickListener { refreshPayments() }
 
@@ -511,6 +548,27 @@ class MainActivity : AppCompatActivity() {
                 v.parent.requestDisallowInterceptTouchEvent(true)
             }
             false
+        }
+    }
+
+    private fun launchQrScanner() {
+        qrScanLauncher.launch(Intent(this, QrScannerActivity::class.java))
+    }
+
+    private fun sendPaymentForInvoice(invoice: String) {
+        runRpc(
+            "sendPayment",
+            onSuccess = { payload ->
+                updatePaymentResultFromPayload(payload)
+                refreshPayments()
+                refreshChannels()
+            },
+            onError = { err ->
+                showPaymentErrorBanner(err)
+                toast(err)
+            },
+        ) {
+            FiberRuntime.sendPayment(invoice, null, null, null, null, false)
         }
     }
 
