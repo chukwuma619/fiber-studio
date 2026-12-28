@@ -32,6 +32,7 @@ object FiberFormatters {
         val cellCount: Long,
         val ready: Boolean,
         val lag: Long?,
+        val capacityShannons: BigInteger = BigInteger.ZERO,
     )
 
     data class ReadinessSummary(
@@ -245,13 +246,16 @@ object FiberFormatters {
     fun parseCkbBalance(json: String): BalanceSummary? {
         val obj = runCatching { JSONObject(json) }.getOrNull() ?: return null
         val ckbField = obj.optString("capacity_ckb", "").trim()
+        val shannonsRaw = obj.optString("capacity_shannons", "")
+        val capacityShannons = parseHexBigInteger(shannonsRaw)
+            ?: ckbField.toBigDecimalOrNull()?.multiply(SHANNONS_PER_CKB)?.toBigInteger()
+            ?: BigInteger.ZERO
         val capacityCkb = if (ckbField.isNotEmpty()) {
             val formatted = ckbField.toBigDecimalOrNull()?.stripTrailingZeros()?.let {
                 if (it.compareTo(BigDecimal.ZERO) == 0) "0" else it.toPlainString()
             } ?: ckbField
             "$formatted CKB"
         } else {
-            val shannonsRaw = obj.optString("capacity_shannons", "")
             shannonsHexToCkbString(shannonsRaw)
         }
         return BalanceSummary(
@@ -259,6 +263,7 @@ object FiberFormatters {
             cellCount = obj.optFlexibleLong("cell_count") ?: 0L,
             ready = obj.optBoolean("ready", false),
             lag = obj.optFlexibleLong("lag"),
+            capacityShannons = capacityShannons,
         )
     }
 

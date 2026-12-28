@@ -432,6 +432,46 @@ Java_com_ebube_fiberstudio_FiberNative_nativeListChannels(
 }
 
 extern "C" JNIEXPORT jstring JNICALL
+Java_com_ebube_fiberstudio_FiberNative_nativeOpenChannel(
+        JNIEnv *env,
+        jclass,
+        jstring pubkey,
+        jstring funding_amount_hex,
+        jboolean is_public,
+        jboolean one_way) {
+    std::lock_guard<std::mutex> lock(fiber_mutex);
+    if (fiber_handle == nullptr) {
+        return to_java_string(env, "ERROR\nFiber openChannel failed: node is not running");
+    }
+
+    JniUtfString pubkey_chars(env, pubkey);
+    JniUtfString amount_chars(env, funding_amount_hex);
+    if (!pubkey_chars.is_present() || pubkey_chars.c_str()[0] == '\0' ||
+        !amount_chars.is_present() || amount_chars.c_str()[0] == '\0') {
+        return to_java_string(env, "ERROR\nFiber openChannel failed: invalid string argument");
+    }
+
+    FiberOpenChannelOptions options = FIBER_OPEN_CHANNEL_OPTIONS_INIT;
+    options.pubkey = pubkey_chars.c_str();
+    if (!parse_fiber_u128_hex(amount_chars.c_str(), &options.funding_amount)) {
+        return to_java_string(env, "ERROR\nFiber openChannel failed: invalid funding_amount");
+    }
+    options.has_public = 1;
+    options.public_ = is_public ? 1 : 0;
+    options.has_one_way = 1;
+    options.one_way = one_way ? 1 : 0;
+
+    char *temp_channel_id = nullptr;
+    FiberFfiStatus result = fiber_open_channel(fiber_handle, &options, &temp_channel_id);
+    std::string value;
+    if (result == FIBER_FFI_STATUS_OK && temp_channel_id != nullptr) {
+        value = temp_channel_id;
+        fiber_string_free(temp_channel_id);
+    }
+    return to_java_string(env, prefixed_result(result, value, "openChannel"));
+}
+
+extern "C" JNIEXPORT jstring JNICALL
 Java_com_ebube_fiberstudio_FiberNative_nativeNewInvoice(
         JNIEnv *env,
         jclass,

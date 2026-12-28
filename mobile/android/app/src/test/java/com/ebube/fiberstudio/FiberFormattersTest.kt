@@ -97,8 +97,22 @@ class FiberFormattersTest {
         )
         assertNotNull(balance)
         assertEquals("200 CKB", balance?.capacityCkb)
+        assertEquals(BigInteger("20000000000"), balance?.capacityShannons)
         assertEquals(2L, balance?.cellCount)
         assertTrue(balance?.ready == true)
+
+        val balanceFromCkbOnly = FiberFormatters.parseCkbBalance(
+            """
+            {
+              "ready": true,
+              "cell_count": 1,
+              "capacity_ckb": "123.45"
+            }
+            """.trimIndent(),
+        )
+        assertNotNull(balanceFromCkbOnly)
+        assertEquals("123.45 CKB", balanceFromCkbOnly?.capacityCkb)
+        assertEquals(BigInteger("12345000000"), balanceFromCkbOnly?.capacityShannons)
 
         val readiness = FiberFormatters.parseCkbReadiness(
             """

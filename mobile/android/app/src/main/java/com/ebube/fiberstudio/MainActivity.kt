@@ -26,6 +26,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.widget.doAfterTextChanged
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import java.io.File
@@ -115,6 +116,13 @@ class MainActivity : AppCompatActivity() {
     // Channels card
     private lateinit var cardChannels: View
     private lateinit var listChannelsButton: Button
+    private lateinit var openChannelAmountInput: EditText
+    private lateinit var openChannelPreset250: Button
+    private lateinit var openChannelPreset500: Button
+    private lateinit var openChannelPreset1000: Button
+    private lateinit var openChannelPreviewText: TextView
+    private lateinit var openChannelButton: Button
+    private lateinit var openChannelStatusText: TextView
     private lateinit var channelsListContainer: LinearLayout
 
     // Logs card
@@ -132,6 +140,8 @@ class MainActivity : AppCompatActivity() {
     private var lastInvoice: String? = null
     private var walletBirthdayStartBlock: Long? = null
     private var lastPrepareProgress: FiberFormatters.PrepareProgress? = null
+    private var lastBalance: FiberFormatters.BalanceSummary? = null
+    private var isOpeningChannel = false
     private var wasRunning = false
 
     private val notificationPermissionLauncher =
@@ -236,6 +246,7 @@ class MainActivity : AppCompatActivity() {
         FiberRuntime.addStateListener(stateListener)
 
         refreshFundingAddress()
+        updateOpenChannelPreview()
         renderChannelsEmpty("Start node to inspect channels")
         renderPaymentsEmpty("Start node to inspect recent payments")
         appendLog("--- session opened ---")
@@ -317,6 +328,13 @@ class MainActivity : AppCompatActivity() {
 
         cardChannels = findViewById(R.id.cardChannels)
         listChannelsButton = findViewById(R.id.listChannelsButton)
+        openChannelAmountInput = findViewById(R.id.openChannelAmountInput)
+        openChannelPreset250 = findViewById(R.id.openChannelPreset250)
+        openChannelPreset500 = findViewById(R.id.openChannelPreset500)
+        openChannelPreset1000 = findViewById(R.id.openChannelPreset1000)
+        openChannelPreviewText = findViewById(R.id.openChannelPreviewText)
+        openChannelButton = findViewById(R.id.openChannelButton)
+        openChannelStatusText = findViewById(R.id.openChannelStatusText)
         channelsListContainer = findViewById(R.id.channelsListContainer)
 
         cardLogs = findViewById(R.id.cardLogs)
@@ -526,6 +544,23 @@ class MainActivity : AppCompatActivity() {
 
         // Channels
         listChannelsButton.setOnClickListener { refreshChannels() }
+        val presets = listOf(
+            openChannelPreset250 to "250",
+            openChannelPreset500 to "500",
+            openChannelPreset1000 to "1000",
+        )
+        for ((button, value) in presets) {
+            button.setOnClickListener {
+                openChannelAmountInput.setText(value)
+                openChannelAmountInput.setSelection(value.length)
+            }
+        }
+        openChannelAmountInput.doAfterTextChanged {
+            updateOpenChannelPreview()
+        }
+        openChannelButton.setOnClickListener {
+            onOpenChannelClicked()
+        }
 
         // Logs
         logsHeaderRow.setOnClickListener {
@@ -721,6 +756,12 @@ class MainActivity : AppCompatActivity() {
 
         newInvoiceButton.isEnabled = snapshot.running
         listChannelsButton.isEnabled = snapshot.running
+        val canEditOpenChannel = snapshot.running && !isOpeningChannel
+        openChannelButton.isEnabled = canEditOpenChannel
+        openChannelAmountInput.isEnabled = canEditOpenChannel
+        openChannelPreset250.isEnabled = canEditOpenChannel
+        openChannelPreset500.isEnabled = canEditOpenChannel
+        openChannelPreset1000.isEnabled = canEditOpenChannel
         sendPaymentButton.isEnabled = snapshot.running
         listPaymentsButton.isEnabled = snapshot.running
 
@@ -728,6 +769,12 @@ class MainActivity : AppCompatActivity() {
             refreshAllNodeData()
         } else if (!snapshot.running && wasRunning) {
             currentNodePubkey = null
+            lastBalance = null
+            isOpeningChannel = false
+            openChannelButton.text = "Open Channel"
+            openChannelStatusText.visibility = View.GONE
+            openChannelStatusText.text = ""
+            updateOpenChannelPreview()
             jitFirstReceiveHint.text = FIRST_JIT_RECEIVE_HINT
             renderChannelsEmpty("Start node to inspect channels")
             renderPaymentsEmpty("Start node to inspect recent payments")
@@ -804,10 +851,121 @@ class MainActivity : AppCompatActivity() {
     private fun refreshBalance() {
         runRpc("ckbBalance", onSuccess = { payload ->
             val b = FiberFormatters.parseCkbBalance(payload) ?: return@runRpc
+            lastBalance = b
             metricBalanceValue.text = b.capacityCkb
+            updateOpenChannelPreview()
         }, onError = {
             metricBalanceValue.text = "Syncing…"
         }) { FiberRuntime.ckbBalance() }
+    }
+
+    private fun updateOpenChannelPreview() {
+        val raw = openChannelAmountInput.text?.toString().orEmpty()
+        val validation = FiberRuntime.parseChannelFundingPlan(raw)
+        val plan = validation.plan
+        if (plan == null) {
+            openChannelPreviewText.text = validation.error ?: "Enter a CKB amount > ${FiberRuntime.CHANNEL_RESERVE_CKB}."
+            openChannelPreviewText.setTextColor(ContextCompat.getColor(this, R.color.text_tertiary))
+            return
+        }
+        val balance = lastBalance
+        val onChainPart = if (balance != null) {
+            "On-chain: ${balance.capacityCkb}"
+        } else {
+            "On-chain: —"
+        }
+        val base = "Spendable to send: ~${plan.spendableCkbDisplay} · ${plan.reserveCkbDisplay} refundable reserve · $onChainPart"
+        if (balance != null && balance.ready && balance.capacityShannons < plan.fundingShannons) {
+            openChannelPreviewText.text = "$base\nNot enough on-chain CKB — fund your Wallet address first."
+            openChannelPreviewText.setTextColor(ContextCompat.getColor(this, R.color.status_warn))
+        } else {
+            openChannelPreviewText.text = base
+            openChannelPreviewText.setTextColor(ContextCompat.getColor(this, R.color.text_tertiary))
+        }
+    }
+
+    private fun showOpenChannelStatus(message: String, colorRes: Int) {
+        openChannelStatusText.visibility = View.VISIBLE
+        openChannelStatusText.setTextColor(ContextCompat.getColor(this, colorRes))
+        openChannelStatusText.text = message
+    }
+
+    private fun onOpenChannelClicked() {
+        val rawAmount = openChannelAmountInput.text?.toString()?.trim().orEmpty()
+        val validation = FiberRuntime.parseChannelFundingPlan(rawAmount)
+        val plan = validation.plan
+        if (plan == null) {
+            val err = validation.error ?: "Invalid funding amount"
+            showOpenChannelStatus(err, R.color.status_err)
+            toast(err)
+            return
+        }
+
+        val balance = lastBalance
+        if (balance != null && balance.ready && balance.capacityShannons < plan.fundingShannons) {
+            MaterialAlertDialogBuilder(this)
+                .setTitle("Insufficient on-chain CKB")
+                .setMessage(
+                    "Need ${plan.fundingCkbDisplay} (plus a small on-chain fee), but your Wallet has ${balance.capacityCkb} available.",
+                )
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Go to Wallet") { _, _ ->
+                    mainScrollView.post {
+                        mainScrollView.smoothScrollTo(0, cardWallet.top)
+                    }
+                }
+                .show()
+            return
+        }
+
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Open channel to Studio LSP?")
+            .setMessage(
+                "Total funding: ${plan.fundingCkbDisplay}\n" +
+                    "Spendable to send: ~${plan.spendableCkbDisplay}\n" +
+                    "Refundable reserve: ${plan.reserveCkbDisplay}\n" +
+                    "Peer: Studio Testnet LSP\n" +
+                    "Type: Private · Bidirectional",
+            )
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Open Channel") { _, _ ->
+                executeOpenStudioLspChannel(rawAmount)
+            }
+            .show()
+    }
+
+    private fun executeOpenStudioLspChannel(rawAmount: String) {
+        isOpeningChannel = true
+        openChannelButton.text = "Opening channel…"
+        openChannelStatusText.visibility = View.GONE
+        openChannelStatusText.text = ""
+        renderState(FiberRuntime.currentState())
+
+        runRpc(
+            "openStudioLspChannel",
+            onSuccess = { tempId ->
+                isOpeningChannel = false
+                openChannelButton.text = "Open Channel"
+                renderState(FiberRuntime.currentState())
+                val trimmedId = tempId.trim()
+                val shortId = FiberFormatters.truncateMiddle(trimmedId, 12, 8)
+                showOpenChannelStatus(
+                    "Channel opening requested (temp ID $shortId). Wait ~1–2 blocks for confirmation.",
+                    R.color.status_ok,
+                )
+                refreshChannels()
+                refreshBalance()
+            },
+            onError = { err ->
+                isOpeningChannel = false
+                openChannelButton.text = "Open Channel"
+                renderState(FiberRuntime.currentState())
+                showOpenChannelStatus(err, R.color.status_err)
+                toast(err)
+            },
+        ) {
+            FiberRuntime.openStudioLspChannel(rawAmount)
+        }
     }
 
     private fun refreshChannels() {
@@ -830,7 +988,7 @@ class MainActivity : AppCompatActivity() {
             metricChannelValue.text = "0 CKB"
             jitFirstReceiveHint.text = FIRST_JIT_RECEIVE_HINT
             renderChannelsEmpty(
-                "No channels yet. Create and share an invoice in Receive to open a 0-CKB JIT channel automatically via Studio Testnet LSP.",
+                "No channels yet. Open a channel above to send CKB, or create and share an invoice in Receive to open a 0-CKB JIT channel via Studio Testnet LSP.",
             )
             return
         }

@@ -25,10 +25,27 @@ object FiberRuntime {
     private const val DEFAULT_TRAMPOLINE_HOPS_JSON =
         "[\"${RuntimeConfigStore.STUDIO_LSP_TESTNET_PUBKEY}\"]"
 
+    const val CHANNEL_RESERVE_CKB = 100L
+    val CHANNEL_RESERVE_SHANNONS: BigInteger = BigInteger.valueOf(10_000_000_000L)
+    private val MAX_U64_BIG_INT = BigInteger("FFFFFFFFFFFFFFFF", 16)
     private val SECP256K1_ORDER =
         BigInteger("FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141", 16)
     private val SHANNONS_PER_CKB = BigDecimal("100000000")
     private val SECURE_RANDOM = SecureRandom()
+
+    data class ChannelFundingPlan(
+        val fundingShannons: BigInteger,
+        val fundingShannonsHex: String,
+        val fundingCkbDisplay: String,
+        val spendableShannons: BigInteger,
+        val spendableCkbDisplay: String,
+        val reserveCkbDisplay: String = "$CHANNEL_RESERVE_CKB CKB",
+    )
+
+    data class ChannelFundingValidation(
+        val plan: ChannelFundingPlan? = null,
+        val error: String? = null,
+    )
 
     data class NativeResult(
         val success: Boolean,
@@ -321,6 +338,111 @@ object FiberRuntime {
 
     fun listChannels(includeClosed: Boolean = false): NativeResult =
         callRunning { FiberNative.nativeListChannels(includeClosed) }
+
+    fun parseChannelFundingPlan(amountCkb: String): ChannelFundingValidation {
+        val shannons = try {
+            ckbDecimalToShannons(amountCkb)
+        } catch (err: IllegalArgumentException) {
+            return ChannelFundingValidation(error = err.message ?: "invalid CKB amount")
+        }
+        if (shannons <= CHANNEL_RESERVE_SHANNONS) {
+            return ChannelFundingValidation(
+                error = "Funding amount must be greater than $CHANNEL_RESERVE_CKB CKB ($CHANNEL_RESERVE_CKB CKB is locked as refundable channel reserve).",
+            )
+        }
+        if (shannons >= MAX_U64_BIG_INT) {
+            return ChannelFundingValidation(error = "Funding amount is too large.")
+        }
+        val spendable = shannons.subtract(CHANNEL_RESERVE_SHANNONS)
+        return ChannelFundingValidation(
+            plan = ChannelFundingPlan(
+                fundingShannons = shannons,
+                fundingShannonsHex = "0x${shannons.toString(16)}",
+                fundingCkbDisplay = FiberFormatters.shannonsToCkbString(shannons),
+                spendableShannons = spendable,
+                spendableCkbDisplay = FiberFormatters.shannonsToCkbString(spendable),
+            ),
+        )
+    }
+
+    fun openChannel(
+        pubkey: String,
+        amountCkb: String,
+        isPublic: Boolean = false,
+        oneWay: Boolean = false,
+    ): NativeResult {
+        val trimmedPubkey = pubkey.trim()
+        if (trimmedPubkey.isEmpty()) {
+            return NativeResult.error("peer pubkey is required")
+        }
+        val amountHex = try {
+            ckbDecimalToShannonsHex(amountCkb)
+        } catch (err: IllegalArgumentException) {
+            return NativeResult.error(err.message ?: "invalid CKB amount")
+        }
+        return callRunning {
+            FiberNative.nativeOpenChannel(trimmedPubkey, amountHex, isPublic, oneWay)
+        }
+    }
+
+    internal fun isOpenChannelInitRetryable(rawError: String?): Boolean {
+        val lower = rawError?.lowercase(Locale.US).orEmpty()
+        return lower.contains("feature not found") ||
+            lower.contains("waiting for peer to send init") ||
+            lower.contains("init message")
+    }
+
+    fun openStudioLspChannel(amountCkb: String): NativeResult {
+        val validation = parseChannelFundingPlan(amountCkb)
+        if (validation.plan == null) {
+            return NativeResult.error(validation.error ?: "invalid funding amount")
+        }
+        val lspPubkey = RuntimeConfigStore.STUDIO_LSP_TESTNET_PUBKEY
+        val peersResult = listPeers()
+        val alreadyConnected = peersResult.success &&
+            FiberFormatters.parsePeers(peersResult.value.orEmpty())
+                .any { it.pubkey.equals(lspPubkey, ignoreCase = true) }
+        if (!alreadyConnected) {
+            val connectResult = connectPeer(
+                RuntimeConfigStore.STUDIO_LSP_TESTNET_MULTIADDR,
+                save = true,
+            )
+            if (!connectResult.success) {
+                return connectResult
+            }
+            var connected = false
+            repeat(6) {
+                Thread.sleep(500L)
+                val poll = listPeers()
+                if (poll.success &&
+                    FiberFormatters.parsePeers(poll.value.orEmpty())
+                        .any { it.pubkey.equals(lspPubkey, ignoreCase = true) }
+                ) {
+                    connected = true
+                    return@repeat
+                }
+            }
+            if (!connected) {
+                // Proceed anyway; openChannel will return the precise peer/Init error if still disconnected.
+            }
+        }
+        val initial = openChannel(
+            pubkey = lspPubkey,
+            amountCkb = amountCkb,
+            isPublic = false,
+            oneWay = false,
+        )
+        if (!initial.success && isOpenChannelInitRetryable(initial.error)) {
+            Thread.sleep(1500L)
+            return openChannel(
+                pubkey = lspPubkey,
+                amountCkb = amountCkb,
+                isPublic = false,
+                oneWay = false,
+            )
+        }
+        return initial
+    }
 
     fun newInvoice(
         amountCkb: String,
@@ -663,7 +785,10 @@ object FiberRuntime {
         return ckbDecimalToShannonsHex(trimmed)
     }
 
-    private fun ckbDecimalToShannonsHex(amountCkb: String): String {
+    private fun ckbDecimalToShannonsHex(amountCkb: String): String =
+        "0x${ckbDecimalToShannons(amountCkb).toString(16)}"
+
+    private fun ckbDecimalToShannons(amountCkb: String): BigInteger {
         val trimmed = amountCkb.trim()
         require(trimmed.isNotEmpty()) { "amount is empty" }
         val decimal = try {
@@ -677,6 +802,6 @@ object FiberRuntime {
             throw IllegalArgumentException("CKB amount supports at most 8 decimal places")
         }
         require(shannons > BigInteger.ZERO) { "amount must be greater than 0" }
-        return "0x${shannons.toString(16)}"
+        return shannons
     }
 }

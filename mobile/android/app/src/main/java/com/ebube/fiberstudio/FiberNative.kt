@@ -97,6 +97,14 @@ object FiberNative {
     external fun nativeListChannels(includeClosed: Boolean): String
 
     @JvmStatic
+    external fun nativeOpenChannel(
+        pubkey: String,
+        fundingAmountHex: String,
+        isPublic: Boolean,
+        oneWay: Boolean,
+    ): String
+
+    @JvmStatic
     external fun nativeNewInvoice(
         amountHex: String,
         description: String?,

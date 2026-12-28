@@ -10,8 +10,8 @@ android {
         applicationId = "com.ebube.fiberstudio"
         minSdk = 24
         targetSdk = 36
-        versionCode = 9
-        versionName = "0.2.0-poc.8"
+        versionCode = 10
+        versionName = "0.2.0-poc.9"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
