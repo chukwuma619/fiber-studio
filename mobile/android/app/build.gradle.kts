@@ -10,8 +10,8 @@ android {
         applicationId = "com.ebube.fiberstudio"
         minSdk = 24
         targetSdk = 36
-        versionCode = 8
-        versionName = "0.2.0-poc.7"
+        versionCode = 9
+        versionName = "0.2.0-poc.8"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -67,6 +67,7 @@ dependencies {
     implementation(libs.androidx.camera.camera2)
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
+    implementation(libs.mlkit.barcode.scanning)
     implementation(libs.zxing.core)
     testImplementation(libs.junit)
     testImplementation(libs.org.json)

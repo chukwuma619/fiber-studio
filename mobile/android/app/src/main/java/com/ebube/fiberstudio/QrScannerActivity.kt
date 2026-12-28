@@ -1,48 +1,65 @@
 package com.ebube.fiberstudio
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
+import android.util.Size
+import android.view.MotionEvent
+import android.view.ScaleGestureDetector
 import android.view.View
 import android.widget.Button
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.OptIn
 import androidx.appcompat.app.AppCompatActivity
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.ExperimentalGetImage
+import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import com.google.mlkit.vision.barcode.BarcodeScanner
+import com.google.mlkit.vision.barcode.BarcodeScannerOptions
+import com.google.mlkit.vision.barcode.BarcodeScanning
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.common.InputImage
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.DecodeHintType
 import com.google.zxing.LuminanceSource
-import com.google.zxing.PlanarYUVLuminanceSource
 import com.google.zxing.RGBLuminanceSource
 import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.qrcode.QRCodeReader
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 class QrScannerActivity : AppCompatActivity() {
     private lateinit var previewView: PreviewView
     private lateinit var statusText: TextView
+    private lateinit var zoomButton: Button
     private lateinit var torchButton: Button
     private lateinit var pickPhotoButton: Button
 
     private val analysisExecutor: ExecutorService = Executors.newSingleThreadExecutor()
     private val hasDeliveredResult = AtomicBoolean(false)
+    private lateinit var barcodeScanner: BarcodeScanner
     private var activeCamera: Camera? = null
     private var torchEnabled = false
+    private var currentZoomRatio = 1.0f
     private var lastInvalidStatusAtMs = 0L
 
     private val decodeHints: Map<DecodeHintType, Any> = mapOf(
@@ -62,13 +79,29 @@ class QrScannerActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_qr_scanner)
 
+        val options = BarcodeScannerOptions.Builder()
+            .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
+            .build()
+        barcodeScanner = BarcodeScanning.getClient(options)
+
         previewView = findViewById(R.id.scannerPreviewView)
         statusText = findViewById(R.id.scannerStatusText)
+        zoomButton = findViewById(R.id.scannerZoomButton)
         torchButton = findViewById(R.id.scannerTorchButton)
         pickPhotoButton = findViewById(R.id.scannerPickPhotoButton)
 
         findViewById<Button>(R.id.scannerCloseButton).setOnClickListener {
             finish()
+        }
+        zoomButton.setOnClickListener {
+            val cam = activeCamera ?: return@setOnClickListener
+            val targetZoom = if (currentZoomRatio < 1.5f) 2.0f else 1.0f
+            val maxZoom = cam.cameraInfo.zoomState.value?.maxZoomRatio ?: 1.0f
+            val minZoom = cam.cameraInfo.zoomState.value?.minZoomRatio ?: 1.0f
+            val clamped = targetZoom.coerceIn(minZoom, maxZoom)
+            currentZoomRatio = clamped
+            cam.cameraControl.setZoomRatio(clamped)
+            zoomButton.text = if (clamped >= 1.5f) "2x" else "1x"
         }
         torchButton.setOnClickListener {
             val cam = activeCamera ?: return@setOnClickListener
@@ -81,6 +114,8 @@ class QrScannerActivity : AppCompatActivity() {
         }
 
         setupInsets()
+        setupTouchControls()
+
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) ==
             PackageManager.PERMISSION_GRANTED
         ) {
@@ -92,6 +127,7 @@ class QrScannerActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         analysisExecutor.shutdownNow()
+        barcodeScanner.close()
         super.onDestroy()
     }
 
@@ -124,6 +160,42 @@ class QrScannerActivity : AppCompatActivity() {
         }
     }
 
+    @SuppressLint("ClickableViewAccessibility")
+    private fun setupTouchControls() {
+        val scaleDetector = ScaleGestureDetector(
+            this,
+            object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                override fun onScale(detector: ScaleGestureDetector): Boolean {
+                    val cam = activeCamera ?: return false
+                    val zoomState = cam.cameraInfo.zoomState.value ?: return false
+                    val nextZoom = (zoomState.zoomRatio * detector.scaleFactor)
+                        .coerceIn(zoomState.minZoomRatio, zoomState.maxZoomRatio)
+                    currentZoomRatio = nextZoom
+                    cam.cameraControl.setZoomRatio(nextZoom)
+                    zoomButton.text = if (nextZoom >= 1.5f) "2x" else "1x"
+                    return true
+                }
+            },
+        )
+
+        previewView.setOnTouchListener { _, event ->
+            scaleDetector.onTouchEvent(event)
+            if (event.action == MotionEvent.ACTION_UP && !scaleDetector.isInProgress) {
+                focusAt(event.x, event.y)
+            }
+            true
+        }
+    }
+
+    private fun focusAt(x: Float, y: Float) {
+        val cam = activeCamera ?: return
+        val point = previewView.meteringPointFactory.createPoint(x, y)
+        val action = FocusMeteringAction.Builder(point, FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE)
+            .setAutoCancelDuration(3, TimeUnit.SECONDS)
+            .build()
+        cam.cameraControl.startFocusAndMetering(action)
+    }
+
     private fun startCamera() {
         val cameraProviderFuture = ProcessCameraProvider.getInstance(this)
         cameraProviderFuture.addListener(
@@ -133,11 +205,24 @@ class QrScannerActivity : AppCompatActivity() {
                     return@addListener
                 }
 
-                val preview = Preview.Builder().build().also {
-                    it.surfaceProvider = previewView.surfaceProvider
-                }
+                val resolutionSelector = ResolutionSelector.Builder()
+                    .setResolutionStrategy(
+                        ResolutionStrategy(
+                            Size(1920, 1080),
+                            ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER,
+                        ),
+                    )
+                    .build()
+
+                val preview = Preview.Builder()
+                    .setResolutionSelector(resolutionSelector)
+                    .build()
+                    .also {
+                        it.surfaceProvider = previewView.surfaceProvider
+                    }
 
                 val analysis = ImageAnalysis.Builder()
+                    .setResolutionSelector(resolutionSelector)
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                     .build()
                     .also {
@@ -158,6 +243,16 @@ class QrScannerActivity : AppCompatActivity() {
                     if (camera.cameraInfo.hasFlashUnit()) {
                         torchButton.visibility = View.VISIBLE
                     }
+                    val maxZoom = camera.cameraInfo.zoomState.value?.maxZoomRatio ?: 1.0f
+                    if (maxZoom >= 2.0f) {
+                        zoomButton.visibility = View.VISIBLE
+                        zoomButton.text = "1x"
+                    }
+                    previewView.post {
+                        if (previewView.width > 0 && previewView.height > 0) {
+                            focusAt(previewView.width / 2f, previewView.height / 2f)
+                        }
+                    }
                 }.onFailure {
                     statusText.text = "Camera unavailable — choose a QR image from Photos."
                 }
@@ -166,69 +261,62 @@ class QrScannerActivity : AppCompatActivity() {
         )
     }
 
+    @OptIn(ExperimentalGetImage::class)
     private fun analyzeFrame(imageProxy: ImageProxy) {
-        try {
-            if (hasDeliveredResult.get()) {
-                return
-            }
-            val plane = imageProxy.planes.firstOrNull() ?: return
-            val width = imageProxy.width
-            val height = imageProxy.height
-            val yBytes = extractPackedYPlane(plane, width, height)
-            val source = PlanarYUVLuminanceSource(
-                yBytes,
-                width,
-                height,
-                0,
-                0,
-                width,
-                height,
-                false,
-            )
-            val decoded = decodeWithFallback(source) ?: return
-            handleDecodedPayload(decoded, fromPhoto = false)
-        } finally {
+        if (hasDeliveredResult.get()) {
             imageProxy.close()
+            return
         }
-    }
+        val mediaImage = imageProxy.image
+        if (mediaImage == null) {
+            imageProxy.close()
+            return
+        }
+        val inputImage = try {
+            InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
+        } catch (_: Exception) {
+            imageProxy.close()
+            return
+        }
 
-    private fun extractPackedYPlane(
-        plane: ImageProxy.PlaneProxy,
-        width: Int,
-        height: Int,
-    ): ByteArray {
-        val buffer = plane.buffer
-        buffer.rewind()
-        val rowStride = plane.rowStride
-        val pixelStride = plane.pixelStride
-        if (rowStride == width && pixelStride == 1 && buffer.remaining() >= width * height) {
-            return ByteArray(width * height).also { buffer.get(it) }
-        }
-        val packed = ByteArray(width * height)
-        val rowBytes = ByteArray(rowStride)
-        for (row in 0 until height) {
-            val rowStart = row * rowStride
-            if (rowStart >= buffer.limit()) break
-            buffer.position(rowStart)
-            val copyLen = minOf(rowStride, buffer.remaining())
-            buffer.get(rowBytes, 0, copyLen)
-            val outOffset = row * width
-            if (pixelStride == 1) {
-                System.arraycopy(rowBytes, 0, packed, outOffset, minOf(width, copyLen))
-            } else {
-                for (col in 0 until width) {
-                    val srcIdx = col * pixelStride
-                    if (srcIdx < copyLen) {
-                        packed[outOffset + col] = rowBytes[srcIdx]
+        barcodeScanner.process(inputImage)
+            .addOnSuccessListener { barcodes ->
+                if (hasDeliveredResult.get()) return@addOnSuccessListener
+                for (barcode in barcodes) {
+                    val raw = barcode.rawValue?.trim().orEmpty()
+                    if (raw.isNotEmpty()) {
+                        handleDecodedPayload(raw, fromPhoto = false)
+                        break
                     }
                 }
             }
-        }
-        return packed
+            .addOnCompleteListener {
+                imageProxy.close()
+            }
     }
 
     private fun decodeImageUri(uri: Uri) {
         statusText.text = "Scanning selected image…"
+        val mlKitImage = runCatching { InputImage.fromFilePath(this, uri) }.getOrNull()
+        if (mlKitImage != null) {
+            barcodeScanner.process(mlKitImage)
+                .addOnSuccessListener { barcodes ->
+                    val raw = barcodes.firstNotNullOfOrNull { it.rawValue?.trim()?.takeIf(String::isNotEmpty) }
+                    if (raw != null) {
+                        handleDecodedPayload(raw, fromPhoto = true)
+                    } else {
+                        decodeImageUriWithZxingFallback(uri)
+                    }
+                }
+                .addOnFailureListener {
+                    decodeImageUriWithZxingFallback(uri)
+                }
+        } else {
+            decodeImageUriWithZxingFallback(uri)
+        }
+    }
+
+    private fun decodeImageUriWithZxingFallback(uri: Uri) {
         analysisExecutor.execute {
             val bitmap = decodeBoundedBitmap(uri, MAX_PHOTO_DIMENSION_PX)
             if (bitmap == null) {
@@ -240,7 +328,7 @@ class QrScannerActivity : AppCompatActivity() {
                 val height = bitmap.height
                 val pixels = IntArray(width * height)
                 bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
-                decodeWithFallback(RGBLuminanceSource(width, height, pixels))
+                decodeWithZxingFallback(RGBLuminanceSource(width, height, pixels))
             } finally {
                 bitmap.recycle()
             }
@@ -270,7 +358,7 @@ class QrScannerActivity : AppCompatActivity() {
         }
     }.getOrNull()
 
-    private fun decodeWithFallback(source: LuminanceSource): String? {
+    private fun decodeWithZxingFallback(source: LuminanceSource): String? {
         val reader = QRCodeReader()
         val normal = runCatching {
             reader.decode(BinaryBitmap(HybridBinarizer(source)), decodeHints).text

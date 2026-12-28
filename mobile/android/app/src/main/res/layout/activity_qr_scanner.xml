@@ -87,6 +87,16 @@
             android:textStyle="bold" />
 
         <com.google.android.material.button.MaterialButton
+            android:id="@+id/scannerZoomButton"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minWidth="0dp"
+            android:text="1x"
+            android:textColor="#FFFFFF"
+            android:visibility="gone" />
+
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/scannerTorchButton"
             style="@style/Widget.Material3.Button.TextButton"
             android:layout_width="wrap_content"
@@ -120,7 +130,7 @@
             android:paddingTop="8dp"
             android:paddingEnd="14dp"
             android:paddingBottom="8dp"
-            android:text="Point camera at a Fiber invoice QR code"
+            android:text="Point camera at a Fiber invoice QR code (tap to focus)"
             android:textColor="#FFFFFF"
             android:textSize="13sp" />
 
