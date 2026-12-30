@@ -64,10 +64,10 @@ class RuntimeConfigStoreTest {
     }
 
     @Test
-    fun fiberOverridesInsertAllSevenKeysInsideFiberSection() {
+    fun fiberOverridesInsertNestedJitAndFiberKeysInsideFiberSection() {
         val overrides = RuntimeConfigOverrides(
             jitLspPubkey = RuntimeConfigStore.STUDIO_LSP_TESTNET_PUBKEY,
-            jitMaxAmountShannons = "990000000000",
+            jitMaxAmountShannons = "90000000000",
             jitMaxOpenFeeShannons = "1000000000",
             disableSyncNetworkGraph = true,
             disableBuiltInWatchtower = true,
@@ -80,13 +80,18 @@ class RuntimeConfigStoreTest {
         assertTrue(rpcIndex > 0)
         val fiberSection = merged.substring(0, rpcIndex)
 
+        assertEquals(0, countKey(fiberSection, "jit_lsp_pubkey"))
+        assertEquals(0, countKey(fiberSection, "jit_max_amount"))
+        assertEquals(0, countKey(fiberSection, "jit_max_open_fee"))
+        assertEquals(1, countKey(fiberSection, "jit"))
         assertTrue(
             fiberSection.contains(
-                "  jit_lsp_pubkey: \"${RuntimeConfigStore.STUDIO_LSP_TESTNET_PUBKEY}\"",
+                "  jit:\n" +
+                    "    lsp_pubkey: \"${RuntimeConfigStore.STUDIO_LSP_TESTNET_PUBKEY}\"\n" +
+                    "    max_amount: 90000000000\n" +
+                    "    max_open_fee: 1000000000",
             ),
         )
-        assertTrue(fiberSection.contains("  jit_max_amount: 990000000000"))
-        assertTrue(fiberSection.contains("  jit_max_open_fee: 1000000000"))
         assertTrue(fiberSection.contains("  sync_network_graph: false"))
         assertTrue(fiberSection.contains("  disable_built_in_watchtower: true"))
         assertTrue(
@@ -155,7 +160,7 @@ class RuntimeConfigStoreTest {
             ),
         )
         assertEquals(RuntimeConfigStore.STUDIO_LSP_TESTNET_PUBKEY, preset.jitLspPubkey)
-        assertEquals("990000000000", preset.jitMaxAmountShannons)
+        assertEquals("90000000000", preset.jitMaxAmountShannons)
         assertEquals("1000000000", preset.jitMaxOpenFeeShannons)
         assertEquals("20", preset.operationalLagTolerance)
         assertTrue(preset.disableSyncNetworkGraph)
@@ -165,14 +170,15 @@ class RuntimeConfigStoreTest {
     }
 
     @Test
-    fun fiberOverridesReplaceBakedInDefaultsWithoutDuplicates() {
+    fun fiberOverridesReplaceBakedInNestedJitWithoutDuplicates() {
         val bakedInYaml = """
             fiber:
               listening_addr: "/ip4/0.0.0.0/tcp/8228"
               chain: testnet
-              jit_lsp_pubkey: "${RuntimeConfigStore.STUDIO_LSP_TESTNET_PUBKEY}"
-              jit_max_amount: 990000000000
-              jit_max_open_fee: 1000000000
+              jit:
+                lsp_pubkey: "${RuntimeConfigStore.STUDIO_LSP_TESTNET_PUBKEY}"
+                max_amount: 90000000000
+                max_open_fee: 1000000000
               sync_network_graph: false
 
             rpc:
@@ -184,25 +190,26 @@ class RuntimeConfigStoreTest {
             bakedInYaml,
             RuntimeConfigOverrides(
                 jitLspPubkey = customPubkey,
-                jitMaxAmountShannons = "500000000000",
+                jitMaxAmountShannons = "50000000000",
                 jitMaxOpenFeeShannons = "200000000",
                 disableSyncNetworkGraph = true,
             ),
         )
 
-        assertEquals(1, countKey(merged, "jit_lsp_pubkey"))
-        assertEquals(1, countKey(merged, "jit_max_amount"))
-        assertEquals(1, countKey(merged, "jit_max_open_fee"))
+        assertEquals(1, countKey(merged, "jit"))
+        assertEquals(1, countNestedKey(merged, "lsp_pubkey"))
+        assertEquals(1, countNestedKey(merged, "max_amount"))
+        assertEquals(1, countNestedKey(merged, "max_open_fee"))
         assertEquals(1, countKey(merged, "sync_network_graph"))
-        assertTrue(merged.contains("  jit_lsp_pubkey: \"$customPubkey\"\n"))
-        assertTrue(merged.contains("  jit_max_amount: 500000000000\n"))
-        assertTrue(merged.contains("  jit_max_open_fee: 200000000\n"))
+        assertTrue(merged.contains("    lsp_pubkey: \"$customPubkey\"\n"))
+        assertTrue(merged.contains("    max_amount: 50000000000\n"))
+        assertTrue(merged.contains("    max_open_fee: 200000000\n"))
         assertFalse(merged.contains(RuntimeConfigStore.STUDIO_LSP_TESTNET_PUBKEY))
     }
 
     @Test
-    fun disableJitRemovesAllJitKeysAndPresetReenables() {
-        val bakedInYaml = """
+    fun overrideAndDisableStripLegacyFlatKeysAndNestedJitBlock() {
+        val legacyYaml = """
             fiber:
               listening_addr: "/ip4/0.0.0.0/tcp/8228"
               bootnode_addrs:
@@ -217,22 +224,44 @@ class RuntimeConfigStoreTest {
               listening_addr: "127.0.0.1:8227"
         """.trimIndent() + "\n"
 
-        val disabledOverrides = RuntimeConfigOverrides(disableJit = true)
-        val merged = RuntimeConfigStore.applyOverridesToYaml(bakedInYaml, disabledOverrides)
+        val migrated = RuntimeConfigStore.applyOverridesToYaml(
+            legacyYaml,
+            RuntimeConfigStore.studioLspTestnetPreset(RuntimeConfigOverrides()),
+        )
+        assertEquals(0, countKey(migrated, "jit_lsp_pubkey"))
+        assertEquals(0, countKey(migrated, "jit_max_amount"))
+        assertEquals(0, countKey(migrated, "jit_max_open_fee"))
+        assertEquals(1, countKey(migrated, "jit"))
+        assertTrue(migrated.contains("    max_amount: 90000000000\n"))
+        assertTrue(migrated.contains("    max_open_fee: 1000000000\n"))
 
-        assertEquals(0, countKey(merged, "jit_lsp_pubkey"))
-        assertEquals(0, countKey(merged, "jit_max_amount"))
-        assertEquals(0, countKey(merged, "jit_max_open_fee"))
-        assertTrue(merged.contains(RuntimeConfigStore.STUDIO_LSP_TESTNET_MULTIADDR))
-        assertTrue(merged.contains("  chain: testnet\n"))
-        assertTrue(merged.contains("  sync_network_graph: false\n"))
+        val disabledOverrides = RuntimeConfigOverrides(disableJit = true)
+        val disabledLegacy = RuntimeConfigStore.applyOverridesToYaml(legacyYaml, disabledOverrides)
+        assertEquals(0, countKey(disabledLegacy, "jit_lsp_pubkey"))
+        assertEquals(0, countKey(disabledLegacy, "jit_max_amount"))
+        assertEquals(0, countKey(disabledLegacy, "jit_max_open_fee"))
+        assertEquals(0, countKey(disabledLegacy, "jit"))
+
+        val disabledNested = RuntimeConfigStore.applyOverridesToYaml(migrated, disabledOverrides)
+        assertEquals(0, countKey(disabledNested, "jit"))
+        assertEquals(0, countNestedKey(disabledNested, "lsp_pubkey"))
+        assertEquals(0, countNestedKey(disabledNested, "max_amount"))
+        assertEquals(0, countNestedKey(disabledNested, "max_open_fee"))
+        assertTrue(disabledNested.contains(RuntimeConfigStore.STUDIO_LSP_TESTNET_MULTIADDR))
+        assertTrue(disabledNested.contains("  chain: testnet\n"))
+        assertTrue(disabledNested.contains("  sync_network_graph: false\n"))
+        assertTrue(disabledNested.contains("\nrpc:\n  listening_addr: \"127.0.0.1:8227\""))
         assertTrue(RuntimeConfigStore.redactedSummary(disabledOverrides).contains("disable_jit=true"))
 
         val reenabled = RuntimeConfigStore.studioLspTestnetPreset(disabledOverrides)
         assertFalse(reenabled.disableJit)
         assertEquals(RuntimeConfigStore.STUDIO_LSP_TESTNET_PUBKEY, reenabled.jitLspPubkey)
+        assertEquals("90000000000", reenabled.jitMaxAmountShannons)
     }
 
     private fun countKey(yaml: String, key: String): Int =
         yaml.lines().count { it.startsWith("  $key:") }
+
+    private fun countNestedKey(yaml: String, key: String): Int =
+        yaml.lines().count { it.startsWith("    $key:") }
 }

@@ -25,6 +25,12 @@ object RuntimeConfigStore {
 
     private val TOP_LEVEL_SECTION_REGEX = Regex("""^([a-zA-Z0-9_]+):\s*(#.*)?$""")
     private val SECTION_KEY_REGEX = Regex("""^  ([a-zA-Z0-9_]+):.*$""")
+    private val NESTED_JIT_KEY_REGEX = Regex("""^    ([a-zA-Z0-9_]+):.*$""")
+    private val LEGACY_FLAT_JIT_KEYS = setOf(
+        "jit_lsp_pubkey",
+        "jit_max_amount",
+        "jit_max_open_fee",
+    )
     private val PUBKEY_HEX_REGEX = Regex("""^[0-9a-fA-F]{66}$""")
     private val DIGITS_REGEX = Regex("""^[0-9]+$""")
     private val HEX_BLOCK_REGEX = Regex("""^0x[0-9a-fA-F]+$""")
@@ -47,7 +53,7 @@ object RuntimeConfigStore {
         existing.copy(
             disableJit = false,
             jitLspPubkey = STUDIO_LSP_TESTNET_PUBKEY,
-            jitMaxAmountShannons = "990000000000",
+            jitMaxAmountShannons = "90000000000",
             jitMaxOpenFeeShannons = "1000000000",
             disableSyncNetworkGraph = true,
             disableBuiltInWatchtower = false,
@@ -125,23 +131,21 @@ object RuntimeConfigStore {
     }
 
     fun applyOverridesToYaml(baseYaml: String, overrides: RuntimeConfigOverrides): String {
-        val removedFiberKeys = if (overrides.disableJit) {
-            setOf(KEY_JIT_LSP_PUBKEY, "jit_max_amount", "jit_max_open_fee")
-        } else {
-            emptySet()
-        }
-        val fiberOverrides = linkedMapOf<String, String>()
+        val jitOverrides = linkedMapOf<String, String>()
         if (!overrides.disableJit) {
             overrides.jitLspPubkey.trim().takeIf { it.isNotEmpty() }?.let {
-                fiberOverrides["jit_lsp_pubkey"] = yamlQuote(it)
+                jitOverrides["lsp_pubkey"] = yamlQuote(it)
             }
             overrides.jitMaxAmountShannons.trim().takeIf { it.isNotEmpty() }?.let {
-                fiberOverrides["jit_max_amount"] = it
+                jitOverrides["max_amount"] = it
             }
             overrides.jitMaxOpenFeeShannons.trim().takeIf { it.isNotEmpty() }?.let {
-                fiberOverrides["jit_max_open_fee"] = it
+                jitOverrides["max_open_fee"] = it
             }
         }
+        val stripLegacyFlatJit = overrides.disableJit || jitOverrides.isNotEmpty()
+
+        val fiberOverrides = linkedMapOf<String, String>()
         if (overrides.disableSyncNetworkGraph) {
             fiberOverrides["sync_network_graph"] = "false"
         }
@@ -174,29 +178,71 @@ object RuntimeConfigStore {
             sectionMap["ckb_light_client"] = lightClientOverrides
         }
 
-        if (sectionMap.isEmpty() && removedFiberKeys.isEmpty()) {
+        if (sectionMap.isEmpty() && jitOverrides.isEmpty() && !overrides.disableJit) {
             return baseYaml
         }
 
         val emittedKeysBySection = mutableMapOf<String, MutableSet<String>>()
+        val emittedJitKeys = mutableSetOf<String>()
         val seenSections = mutableSetOf<String>()
         val outputLines = mutableListOf<String>()
+        val inputLines = baseYaml.split('\n')
 
-        fun flushPendingKeys(sectionName: String?) {
-            if (sectionName == null) return
-            val overridesForSection = sectionMap[sectionName] ?: return
-            val emitted = emittedKeysBySection.getOrPut(sectionName) { mutableSetOf() }
-            for ((key, formattedValue) in overridesForSection) {
-                if (emitted.add(key)) {
-                    outputLines.add("  $key: $formattedValue")
+        var currentSection: String? = null
+        var insideJitBlock = false
+        var seenJitBlock = false
+
+        fun nextSignificantIndent(fromIndex: Int): Int? {
+            for (j in fromIndex until inputLines.size) {
+                val candidate = inputLines[j]
+                if (TOP_LEVEL_SECTION_REGEX.matches(candidate)) {
+                    return 0
+                }
+                val trimmed = candidate.trimStart()
+                if (trimmed.isNotEmpty() && !trimmed.startsWith("#")) {
+                    return candidate.length - trimmed.length
+                }
+            }
+            return null
+        }
+
+        fun flushPendingJitKeys() {
+            for ((key, formattedValue) in jitOverrides) {
+                if (emittedJitKeys.add(key)) {
+                    outputLines.add("    $key: $formattedValue")
                 }
             }
         }
 
-        var currentSection: String? = null
-        val inputLines = baseYaml.split('\n')
+        fun flushPendingKeys(sectionName: String?) {
+            if (sectionName == null) return
+            if (sectionName == "fiber" && insideJitBlock) {
+                if (!overrides.disableJit) {
+                    flushPendingJitKeys()
+                }
+                insideJitBlock = false
+            }
+            val overridesForSection = sectionMap[sectionName]
+            if (overridesForSection != null) {
+                val emitted = emittedKeysBySection.getOrPut(sectionName) { mutableSetOf() }
+                for ((key, formattedValue) in overridesForSection) {
+                    if (emitted.add(key)) {
+                        outputLines.add("  $key: $formattedValue")
+                    }
+                }
+            }
+            if (sectionName == "fiber" &&
+                !seenJitBlock &&
+                !overrides.disableJit &&
+                jitOverrides.isNotEmpty()
+            ) {
+                outputLines.add("  jit:")
+                flushPendingJitKeys()
+                seenJitBlock = true
+            }
+        }
 
-        for (line in inputLines) {
+        for ((index, line) in inputLines.withIndex()) {
             val sectionMatch = TOP_LEVEL_SECTION_REGEX.matchEntire(line)
             if (sectionMatch != null) {
                 flushPendingKeys(currentSection)
@@ -206,11 +252,67 @@ object RuntimeConfigStore {
                 continue
             }
 
+            if (currentSection == "fiber" && insideJitBlock) {
+                val trimmed = line.trimStart()
+                val indent = line.length - trimmed.length
+                if (trimmed.isEmpty() || trimmed.startsWith("#")) {
+                    val nextIndent = nextSignificantIndent(index + 1)
+                    if (nextIndent != null && nextIndent > 2) {
+                        if (!overrides.disableJit) {
+                            outputLines.add(line)
+                        }
+                        continue
+                    }
+                    if (!overrides.disableJit) {
+                        flushPendingJitKeys()
+                    }
+                    insideJitBlock = false
+                    outputLines.add(line)
+                    continue
+                }
+                if (indent > 2) {
+                    if (overrides.disableJit) {
+                        continue
+                    }
+                    val nestedMatch = NESTED_JIT_KEY_REGEX.matchEntire(line)
+                    if (nestedMatch != null) {
+                        val nestedKey = nestedMatch.groupValues[1]
+                        val replacement = jitOverrides[nestedKey]
+                        if (replacement != null) {
+                            if (emittedJitKeys.add(nestedKey)) {
+                                outputLines.add("    $nestedKey: $replacement")
+                            }
+                            continue
+                        }
+                    }
+                    outputLines.add(line)
+                    continue
+                }
+                if (!overrides.disableJit) {
+                    flushPendingJitKeys()
+                }
+                insideJitBlock = false
+            }
+
             if (currentSection != null) {
                 val keyMatch = SECTION_KEY_REGEX.matchEntire(line)
                 if (keyMatch != null) {
                     val key = keyMatch.groupValues[1]
-                    if (currentSection == "fiber" && key in removedFiberKeys) {
+                    if (currentSection == "fiber" &&
+                        stripLegacyFlatJit &&
+                        key in LEGACY_FLAT_JIT_KEYS
+                    ) {
+                        continue
+                    }
+                    if (currentSection == "fiber" &&
+                        key == "jit" &&
+                        (overrides.disableJit || jitOverrides.isNotEmpty())
+                    ) {
+                        seenJitBlock = true
+                        insideJitBlock = true
+                        if (!overrides.disableJit) {
+                            outputLines.add(line)
+                        }
                         continue
                     }
                     val overridesForSection = sectionMap[currentSection]
@@ -231,14 +333,24 @@ object RuntimeConfigStore {
 
         flushPendingKeys(currentSection)
 
-        for ((sectionName, overridesForSection) in sectionMap) {
+        val missingSections = sectionMap.keys.toMutableSet()
+        if (!seenSections.contains("fiber") && !overrides.disableJit && jitOverrides.isNotEmpty()) {
+            missingSections.add("fiber")
+        }
+        val orderedSections = listOf("fiber", "ckb_light_client").filter { it in missingSections } +
+            missingSections.filter { it != "fiber" && it != "ckb_light_client" }
+        for (sectionName in orderedSections) {
             if (!seenSections.contains(sectionName)) {
                 if (outputLines.isNotEmpty() && outputLines.last().isNotEmpty()) {
                     outputLines.add("")
                 }
                 outputLines.add("$sectionName:")
-                for ((key, formattedValue) in overridesForSection) {
+                sectionMap[sectionName]?.forEach { (key, formattedValue) ->
                     outputLines.add("  $key: $formattedValue")
+                }
+                if (sectionName == "fiber" && !overrides.disableJit && jitOverrides.isNotEmpty()) {
+                    outputLines.add("  jit:")
+                    flushPendingJitKeys()
                 }
             }
         }

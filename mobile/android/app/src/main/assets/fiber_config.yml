@@ -17,9 +17,10 @@ fiber:
     # If you want to announce your fiber node public address to the network, you need to add the address here, please change the ip to your public ip accordingly.
     # - "/ip4/YOUR-FIBER-NODE-PUBLIC-IP/tcp/8228"
   chain: testnet
-  jit_lsp_pubkey: "0323292c86026e71a3a70d2b1ca5a43dee8f1d6bc3deb990c78799eafa2f71fe1e"
-  jit_max_amount: 990000000000
-  jit_max_open_fee: 1000000000
+  jit:
+    lsp_pubkey: "0323292c86026e71a3a70d2b1ca5a43dee8f1d6bc3deb990c78799eafa2f71fe1e"
+    max_amount: 90000000000
+    max_open_fee: 1000000000
   sync_network_graph: false
 
   ## SOCKS5 proxy settings

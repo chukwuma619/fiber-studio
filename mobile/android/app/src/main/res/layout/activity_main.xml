@@ -725,7 +725,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
-                        android:text="First JIT receive (0 CKB): min 110 CKB (100 CKB refundable channel reserve + 2 CKB open fee). Works from any official Fiber v0.11+ wallet."
+                        android:text="First JIT receive (0 CKB): min 120 CKB (100 CKB refundable channel reserve + 10 CKB open fee). Works from any official Fiber v0.11+ wallet."
                         android:textColor="@color/text_tertiary"
                         android:textSize="11sp" />
 

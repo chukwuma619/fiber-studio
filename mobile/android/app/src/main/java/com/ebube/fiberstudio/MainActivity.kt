@@ -1240,7 +1240,7 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val EVENT_REFRESH_DEBOUNCE_MS = 1500L
         private const val FIRST_JIT_RECEIVE_HINT =
-            "First JIT receive (0 CKB): min 110 CKB (100 CKB refundable channel reserve + 2 CKB open fee). Works from any official Fiber v0.11+ wallet."
+            "First JIT receive (0 CKB): min 120 CKB (100 CKB refundable channel reserve + 10 CKB open fee). Works from any official Fiber v0.11+ wallet."
         private const val CHANNEL_READY_RECEIVE_HINT =
             "Channel ready — receive any amount up to your inbound capacity."
         private val REFRESH_EVENTS = listOf(

@@ -4,6 +4,7 @@ use std::path::Path;
 use thiserror::Error;
 
 const JIT_CLIENT_KEYS: [&str; 3] = ["jit_lsp_pubkey", "jit_max_amount", "jit_max_open_fee"];
+const NESTED_JIT_CLIENT_KEYS: [&str; 3] = ["lsp_pubkey", "max_amount", "max_open_fee"];
 
 #[derive(Debug, Error)]
 pub enum ConfigWriteError {
@@ -272,8 +273,26 @@ fn is_jit_client_key(line: &str) -> bool {
         .any(|key| is_active_yaml_key(line, key))
 }
 
-/// Remove any legacy JIT receiver keys from the `fiber:` section of `config.yml`.
-/// Leaves commented lines and all other keys untouched.
+fn is_nested_jit_client_key(line: &str) -> bool {
+    NESTED_JIT_CLIENT_KEYS
+        .iter()
+        .any(|key| is_active_yaml_key(line, key))
+}
+
+fn is_empty_yaml_block_header(line: &str, key: &str) -> bool {
+    if !is_active_yaml_key(line, key) {
+        return false;
+    }
+    let trimmed = line.trim_start();
+    let Some((_, rest)) = trimmed.split_once(':') else {
+        return false;
+    };
+    let value = rest.split('#').next().unwrap_or("").trim();
+    value.is_empty()
+}
+
+/// Remove any legacy flat or nested JIT receiver keys from the `fiber:` section of `config.yml`.
+/// Leaves commented lines, non-receiver `jit:` keys, and all other sections untouched.
 pub fn clear_jit_receiver(data_dir: &Path) -> Result<(), ConfigWriteError> {
     let path = config_path(data_dir)?;
     let content = fs::read_to_string(&path)?;
@@ -284,19 +303,59 @@ pub fn clear_jit_receiver(data_dir: &Path) -> Result<(), ConfigWriteError> {
     };
 
     let mut removed = false;
-    let cleaned: Vec<String> = source
-        .into_iter()
-        .enumerate()
-        .filter(|(index, line)| {
-            let in_fiber = *index > section_start && *index < section_end;
-            let drop = in_fiber && is_jit_client_key(line);
-            if drop {
-                removed = true;
+    let mut cleaned = Vec::with_capacity(source.len());
+    let mut index = 0;
+    while index < source.len() {
+        let in_fiber = index > section_start && index < section_end;
+        let line = &source[index];
+        if in_fiber && is_jit_client_key(line) {
+            removed = true;
+            index += 1;
+            continue;
+        }
+        if in_fiber && is_empty_yaml_block_header(line, "jit") {
+            let jit_indent = line.len() - line.trim_start().len();
+            let mut block_end = section_end;
+            let mut last_child = index + 1;
+            let mut scan = index + 1;
+            while scan < section_end {
+                let trimmed = source[scan].trim_start();
+                if trimmed.is_empty() || trimmed.starts_with('#') {
+                    scan += 1;
+                    continue;
+                }
+                let scan_indent = source[scan].len() - trimmed.len();
+                if scan_indent <= jit_indent {
+                    block_end = last_child;
+                    break;
+                }
+                scan += 1;
+                last_child = scan;
+                block_end = last_child;
             }
-            !drop
-        })
-        .map(|(_, line)| line)
-        .collect();
+            let block_lines = &source[index + 1..block_end];
+            let has_receiver_key = block_lines.iter().any(|l| is_nested_jit_client_key(l));
+            if has_receiver_key {
+                let has_other_active_key = block_lines.iter().any(|l| {
+                    let trimmed = l.trim_start();
+                    !trimmed.is_empty() && !trimmed.starts_with('#') && !is_nested_jit_client_key(l)
+                });
+                removed = true;
+                if has_other_active_key {
+                    cleaned.push(line.clone());
+                    for block_line in block_lines {
+                        if !is_nested_jit_client_key(block_line) {
+                            cleaned.push(block_line.clone());
+                        }
+                    }
+                }
+                index = block_end;
+                continue;
+            }
+        }
+        cleaned.push(line.clone());
+        index += 1;
+    }
 
     if !removed {
         return Ok(());
@@ -429,6 +488,45 @@ mod tests {
         // Calling again when no keys exist is a clean no-op.
         clear_jit_receiver(&dir).unwrap();
         assert_eq!(fs::read_to_string(dir.join("config.yml")).unwrap(), cleared);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn clears_nested_jit_receiver_block_and_preserves_non_receiver_keys() {
+        let dir = temp_dir();
+        let pubkey = "02".to_string() + &"ab".repeat(32);
+
+        // Receiver-only nested block: remove the entire jit: block while keeping outside comments.
+        fs::write(
+            dir.join("config.yml"),
+            format!(
+                "fiber:\n  listening_addr: \"/ip4/0.0.0.0/tcp/8228\"\n  jit:\n    lsp_pubkey: \"{pubkey}\"\n    max_amount: 90000000000\n    max_open_fee: 1000000000\n  # keep me\n  chain: testnet\nrpc:\n  listening_addr: \"127.0.0.1:8227\"\n"
+            ),
+        )
+        .unwrap();
+        clear_jit_receiver(&dir).unwrap();
+        let cleared = fs::read_to_string(dir.join("config.yml")).unwrap();
+        assert!(!cleared.contains("jit:"));
+        assert!(!cleared.contains("lsp_pubkey"));
+        assert!(!cleared.contains("max_amount"));
+        assert!(!cleared.contains("max_open_fee"));
+        assert!(cleared.contains("  # keep me\n"));
+        assert!(cleared.contains("chain: testnet"));
+        assert!(cleared.contains("listening_addr: \"127.0.0.1:8227\""));
+
+        // Mixed nested block: remove only receiver keys and keep jit: + service_enabled: true.
+        fs::write(
+            dir.join("config.yml"),
+            format!(
+                "fiber:\n  listening_addr: \"/ip4/0.0.0.0/tcp/8228\"\n  jit:\n    service_enabled: true\n    lsp_pubkey: \"{pubkey}\"\n  chain: testnet\n"
+            ),
+        )
+        .unwrap();
+        clear_jit_receiver(&dir).unwrap();
+        let mixed = fs::read_to_string(dir.join("config.yml")).unwrap();
+        assert!(mixed.contains("  jit:\n    service_enabled: true\n"));
+        assert!(!mixed.contains("lsp_pubkey"));
+        assert!(mixed.contains("chain: testnet"));
         let _ = fs::remove_dir_all(dir);
     }
 }
